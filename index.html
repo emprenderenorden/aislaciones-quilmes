@@ -28,7 +28,37 @@
   .sidebar.collapsed .brand{justify-content:center;}
   .sidebar.collapsed .brand-text,.sidebar.collapsed .nav-label,.sidebar.collapsed .sidebar-foot{display:none;}
   .sidebar.collapsed .nav-item{justify-content:center;padding:10px;}
-  .menu-toggle-btn{width:34px;height:34px;border-radius:8px;border:1px solid var(--line);background:var(--surface);color:var(--ink);cursor:pointer;display:flex;align-items:center;justify-content:center;flex-shrink:0;position:sticky;top:0;z-index:5;margin-bottom:14px;}
+  .menu-toggle-btn{width:34px;height:34px;border-radius:8px;border:1px solid var(--line);background:var(--surface);color:var(--ink);cursor:pointer;display:flex;align-items:center;justify-content:center;flex-shrink:0;}
+  /* Barra superior: fija arriba con fondo propio (antes el botón ☰ flotaba sobre los títulos) */
+  .app-topbar{position:sticky;top:0;z-index:40;display:flex;align-items:center;gap:12px;background:var(--paper);margin:-30px -38px 20px;padding:12px 38px;border-bottom:1px solid var(--line);}
+  .app-topbar-title{font-weight:700;font-size:14px;white-space:nowrap;}
+  .buscador-global{position:relative;margin-left:auto;display:flex;align-items:center;gap:8px;background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:0 10px;height:34px;width:min(340px,100%);color:var(--muted);}
+  .buscador-global input{border:none;outline:none;background:transparent;font-family:inherit;font-size:13px;flex:1;min-width:0;color:var(--ink);}
+  .buscador-global-panel{position:absolute;top:40px;right:0;left:0;min-width:280px;max-height:360px;overflow-y:auto;background:var(--surface);border:1px solid var(--line);border-radius:10px;box-shadow:0 10px 28px rgba(0,0,0,.16);z-index:50;}
+  .bg-item{display:flex;align-items:center;gap:10px;padding:9px 12px;cursor:pointer;border-bottom:1px solid var(--line);} .bg-item:last-child{border-bottom:none;} .bg-item:hover{background:var(--teal-soft);}
+  .bg-tipo{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.03em;color:var(--teal);background:var(--teal-soft);border-radius:5px;padding:2px 6px;white-space:nowrap;}
+  .bg-titulo{font-size:13px;font-weight:600;color:var(--ink);} .bg-sub{font-size:11.5px;color:var(--muted);} .bg-vacio{padding:12px;font-size:13px;color:var(--muted);}
+  #toast-cont{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:10001;display:flex;flex-direction:column;gap:8px;align-items:center;pointer-events:none;}
+  .toast{display:flex;align-items:center;gap:8px;background:#14181C;color:#fff;padding:10px 16px;border-radius:10px;font-size:13px;font-weight:600;box-shadow:0 6px 20px rgba(0,0,0,.3);transition:opacity .3s,transform .3s;} .toast svg{color:#7DD3A0;} .toast.saliendo{opacity:0;transform:translateY(8px);}
+  .accesos-rapidos{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:22px;}
+  .acceso{display:flex;align-items:center;gap:10px;min-height:56px;padding:0 14px;border-radius:12px;border:1px solid var(--line);background:var(--surface);font-family:inherit;font-size:13px;font-weight:600;color:var(--ink);cursor:pointer;text-align:left;} .acceso svg{flex-shrink:0;color:var(--teal);} .acceso:hover{border-color:var(--teal);}
+  .acceso.principal{background:var(--teal);border-color:var(--teal);color:#fff;} .acceso.principal svg{color:#fff;}
+  /* Asistencia del día: acceso rápido para el encargado, solo en el celular. */
+  .solo-mobile{display:none !important;}
+  .asis-card{margin-bottom:18px;} .asis-head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px;}
+  .asis-nav{display:flex;align-items:center;gap:8px;} .asis-fecha{font-weight:600;font-size:13px;min-width:150px;text-align:center;}
+  .asis-lista{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:10px;}
+  .asis-fila{border:1px solid var(--line);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:8px;}
+  .asis-nombre{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:13px;} .asis-nombre span{font-size:11.5px;color:var(--muted);}
+  .asis-botones{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;}
+  .asis-btn{min-height:40px;border:1px solid var(--line);border-radius:8px;background:var(--surface);font-family:inherit;font-size:12.5px;font-weight:600;color:var(--ink);cursor:pointer;}
+  .asis-btn.on-good{background:var(--good);border-color:var(--good);color:#fff;} .asis-btn.on-bad{background:var(--bad);border-color:var(--bad);color:#fff;} .asis-btn.on-neutral{background:var(--ink);border-color:var(--ink);color:#fff;}
+  .asis-obra{position:relative;} .asis-obra .combo-input{width:100%;box-sizing:border-box;border:1px solid var(--line);border-radius:8px;padding:9px 10px;font-size:13px;font-family:inherit;outline:none;background:var(--paper);} .asis-obra .combo-input:focus{border-color:var(--teal);background:var(--surface);}
+  .anual-barras{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:8px;height:180px;align-items:end;}
+  .anual-mes{display:flex;flex-direction:column;align-items:center;gap:6px;height:100%;} .anual-par{flex:1;width:100%;display:flex;align-items:flex-end;justify-content:center;gap:3px;}
+  .anual-bar{width:40%;max-width:16px;border-radius:3px 3px 0 0;min-height:1px;} .anual-bar.ing,.anual-leyenda i.ing{background:var(--good);} .anual-bar.eg,.anual-leyenda i.eg{background:var(--teal);}
+  .anual-lbl{font-size:11px;color:var(--muted);} .anual-leyenda{display:flex;gap:16px;font-size:12px;color:var(--muted);margin-top:10px;} .anual-leyenda i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;vertical-align:-1px;}
+  .tabla-anual th[scope=row]{position:sticky;left:0;background:var(--surface);z-index:1;text-align:left;font-weight:600;white-space:nowrap;} .tabla-anual .subtotal-row th[scope=row]{background:#FAFBFB;}
   .menu-toggle-btn:hover{background:var(--paper);}
   .brand{display:flex;align-items:center;gap:10px;margin-bottom:34px;padding:0 6px;}
   .brand-text{white-space:nowrap;}
@@ -218,6 +248,8 @@
     .topbar{align-items:stretch;}
     .topbar-actions{width:100%;}
   }
+  @media (max-width:860px){ .app-topbar{margin:-20px -16px 16px;padding:10px 16px;} .accesos-rapidos{grid-template-columns:repeat(2,minmax(0,1fr));} .solo-mobile.acceso{display:flex !important;} .solo-mobile.asis-card{display:block !important;} }
+  @media (max-width:560px){ .app-topbar-title{display:none;} .buscador-global{width:auto;flex:1;} .asis-lista{grid-template-columns:1fr;} }
   @media (max-width:520px){
     .kpi-row,.fund-grid,.cat-grid{grid-template-columns:1fr;}
     table{font-size:12px;}
@@ -269,19 +301,38 @@
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 3h16v18H4z"/><path d="M4 9h16M4 15h16M10 3v18"/></svg>
       <span class="nav-label">Resultados</span>
     </div>
+    <div class="nav-item" data-view="anual" onclick="showView('anual')" title="Resumen anual">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>
+      <span class="nav-label">Resumen anual</span>
+    </div>
   </nav>
+  <div class="sidebar-foot">Desarrollado por <b>Emprender en Orden®</b></div>
 </aside>
 <div class="sidebar-backdrop" id="sidebar-backdrop" onclick="closeMobileSidebar()"></div>
 
 <main>
-  <button class="menu-toggle-btn" onclick="toggleSidebar()" title="Mostrar/ocultar menú">
-    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
-  </button>
+  <div class="app-topbar">
+    <button class="menu-toggle-btn" onclick="toggleSidebar()" title="Mostrar/ocultar menú" aria-label="Mostrar u ocultar el menú">
+      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+    </button>
+    <div class="app-topbar-title" id="app-topbar-title">Dashboard</div>
+    <div class="buscador-global">
+      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+      <input id="buscador-global" type="search" autocomplete="off" placeholder="Buscar obra, OC, proveedor o persona…" aria-label="Buscar en toda la app" oninput="onBuscadorGlobal(this)" onfocus="onBuscadorGlobal(this)" onkeydown="teclaBuscadorGlobal(event)" onblur="setTimeout(()=>{ if(document.activeElement!==this) document.getElementById('buscador-global-panel').classList.add('hidden'); },150)">
+      <div id="buscador-global-panel" class="buscador-global-panel hidden"></div>
+    </div>
+  </div>
 
   <!-- ============ DASHBOARD ============ -->
   <div class="view active" id="view-dashboard">
     <div class="topbar">
       <div><h1>Dashboard general</h1><div class="sub">Liquidez y resultado consolidado del negocio</div></div>
+    </div>
+    <div class="accesos-rapidos">
+      <button class="acceso principal solo-mobile" onclick="irAAsistenciaDeHoy()"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 2v4M16 2v4M9 15l2 2 4-4"/></svg>Marcar asistencia de hoy</button>
+      <button class="acceso" onclick="openModalCompra(null)"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="2" y="6" width="20" height="13" rx="2"/><path d="M2 10h20M6 15h4"/></svg>Registrar gasto</button>
+      <button class="acceso" onclick="openModalOrdenCompra(null)"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4M9 12h7M9 16h5"/></svg>Nueva orden de compra</button>
+      <button class="acceso" onclick="openModalCobroRapido()"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3v18M17 7H9.5a3 3 0 000 6h5a3 3 0 010 6H6"/></svg>Registrar cobro</button>
     </div>
     <div class="kpi-row" id="kpi-row"></div>
     <div class="section-title"><h2>Obras</h2><span class="hint">Presupuestado vs. real acumulado</span></div>
@@ -423,6 +474,7 @@
       <div><h1>Jornales</h1><div class="sub">Asistencia, sueldos y horas extra del personal</div></div>
       <div class="topbar-actions"><button class="btn btn-ghost" onclick="openModalValoresJornales()">⚙ Valores de jornales</button><button class="btn btn-ghost" onclick="openModalBono(null, document.getElementById('jh-mes')?.value)">+ Bono</button><button class="btn btn-ghost" onclick="openModalAdelanto(null, document.getElementById('jh-mes')?.value)">+ Adelanto</button><button class="btn btn-primary" onclick="openModalTrabajador(null)">+ Agregar trabajador</button></div>
     </div>
+    <div class="card asis-card solo-mobile" id="asistencia-dia"></div>
     <div class="week-nav">
       <button class="nav-arrow" onclick="changeWeek(-1)">‹</button>
       <span class="week-label" id="current-week-label">Semana actual</span>
@@ -641,6 +693,24 @@
     </table></div>
   </div>
 
+
+  <!-- ============ RESUMEN ANUAL ============ -->
+  <div class="view" id="view-anual">
+    <div class="topbar">
+      <div><h1>Resumen anual</h1><div class="sub">Los 12 meses del año: ingresos, egresos por tipo y resultado — mismos números que Resultados</div></div>
+      <div class="topbar-actions"><select id="anual-anio" class="cell-input" onchange="setAnioResumen(this.value)" aria-label="Año"></select><button class="btn btn-ghost" onclick="imprimirAnual()">⬇ Descargar PDF</button></div>
+    </div>
+    <div class="kpi-row" id="anual-kpis"></div>
+    <div class="section-title"><h2>Ingresos y egresos por mes</h2></div>
+    <div class="card" id="anual-grafico" style="margin-bottom:18px;"></div>
+    <div class="section-title"><h2>Mes a mes</h2><span class="hint">Cobros y pagos efectivamente hechos en cada mes</span></div>
+    <div class="card card-table"><table class="tabla-anual" id="anual-tabla"></table></div>
+    <div class="section-title"><h2>Obras del año</h2><span class="hint">Obras iniciadas o con cobros/pagos en el año · resultado = cobrado − costo real total</span></div>
+    <div class="card card-table"><table>
+      <thead><tr><th>Obra</th><th>Cliente</th><th>Estado</th><th class="num">Cobrado</th><th class="num">Costo real</th><th class="num">Resultado</th><th class="num">Margen</th><th class="num">Desvío vs. presupuesto</th></tr></thead>
+      <tbody id="anual-obras"></tbody>
+    </table></div>
+  </div>
 
 </main>
 
@@ -1580,10 +1650,11 @@ function closeMobileSidebar(){
   document.getElementById('sidebar').classList.remove('mobile-open');
   document.getElementById('sidebar-backdrop').classList.remove('show');
 }
-const VALID_VIEWS = ['dashboard','obra','jornales','ordenes','pagos','fima','stock','resultados','presupuesto'];
+const VALID_VIEWS = ['dashboard','obra','jornales','ordenes','pagos','fima','stock','resultados','anual','presupuesto'];
 function applyView(name){
   document.querySelectorAll('.nav-item').forEach(i=>i.classList.toggle('active', i.dataset.view===name || (name==='presupuesto' && i.dataset.view==='obra')));
   document.querySelectorAll('.view').forEach(v=>v.classList.toggle('active', v.id==='view-'+name));
+  actualizarTituloBarra(name);
   if(window.innerWidth <= 860) closeMobileSidebar();
 }
 function showView(name){
@@ -2558,6 +2629,7 @@ function renderJornales(){
   }).join('') : `<tr class="empty-row"><td colspan="12">Todavía no hay personal cargado — usá "+ Agregar trabajador"</td></tr>`;
   populateJornalesFiltros();
   renderJornalesHistorial();
+  renderAsistenciaDia();
 }
 function populateJornalesFiltros(){
   const personaSel = document.getElementById('jh-persona');
@@ -2806,7 +2878,7 @@ function submitBono(obraIdEdit, bonoId){
     cfg.bonos = cfg.bonos || [];
     cfg.bonos.push({id:newId('bo'), ...datos});
   }
-  closeModal(); renderAll();
+  closeModal(); renderAll(); toast('Bono guardado');
 }
 function eliminarBono(obraId, bonoId, trabajadorId, mes){
   const o = getObra(obraId); if(!o || !o.jornalesConfig) return;
@@ -2865,7 +2937,7 @@ function submitAdelanto(){
     trabajadorId:t.id, descuentaPeriodo:mes, descuentaQuincena:q, nota};
   state.pagos.push(p);
   aplicarCompromisoDePago(p, fecha, formaPago, fondo);
-  closeModal(); renderAll();
+  closeModal(); renderAll(); toast('Adelanto registrado');
 }
 function eliminarAdelanto(pagoId, trabajadorId, mes){
   const antes = state.pagos.length;
@@ -3516,7 +3588,7 @@ function submitStockCompra(){
   const p = {id:newId('p'), tipo:'stock', obraId:null, categoria:'stock', concepto:'Reposición de stock — '+item.nombre, cantidad, unitario:costoUnitario, ivaAplica, monto, proveedorId, numeroFactura, fechaFactura, formaPago, fechaPago, origenFondo:fondo, pagosRealizados:[]};
   state.pagos.push(p);
   aplicarCompromisoDePago(p, fechaPago, formaPago, fondo);
-  closeModal(); renderAll();
+  closeModal(); renderAll(); toast('Compra de stock registrada');
 }
 
 /* ======================= ÓRDENES DE COMPRA ======================= */
@@ -4057,7 +4129,7 @@ function submitOrdenCompra(id){
   } else {
     state.ordenesCompra.push({id:newId('oc'), numero: nextOcNumero(), fecha, solicitante, tipo, obraId, obraIds, categoria, items, monto, moneda, ivaAplica, proveedorId, estado:'pendiente', comentarioDueno:null, pagoId:null, pagoIds:[], firmaTesoreria, cotizacionUsd, notaMaterial, notaGeneral});
   }
-  closeModal(); renderAll();
+  closeModal(); renderAll(); toast(id ? 'Orden de compra guardada' : 'Orden de compra enviada a autorización');
 }
 // Rearma los pagos de una OC ya comprada después de cambiarle las obras:
 // deshace lo que ya habían descontado los pagos viejos (caja / egresos de
@@ -4692,7 +4764,7 @@ function submitPagoQuincena(mes, q){
     state.pagos.push(p);
   }
   aplicarCompromisoDePago(p, fechaPago, formaPago, fondo);
-  closeModal(); renderAll();
+  closeModal(); renderAll(); toast('Quincena registrada');
 }
 function quitarPagoQuincena(mes, q){
   const p = getPagoQuincena(mes, q); if(!p) return;
@@ -4892,7 +4964,7 @@ function submitIngreso(obraId, editId){
     state.caja += monto;
   }
   o.ingresos.cobrado = o.ingresosList.reduce((a,i)=>a+i.monto,0);
-  closeModal(); renderAll();
+  closeModal(); renderAll(); toast(editId ? 'Cobro actualizado' : `Cobro registrado en ${getObra(obraId)?.code||'la obra'}`);
 }
 
 function openModalCompra(preselectObraId, editId, preselectTipo){
@@ -5061,7 +5133,7 @@ function submitCompra(editId){
     aplicarCompromisoDePago(p, fechaPago, formaPago, fondo);
     if(tipo==='obra'){ const o=getObra(obraId); if(o) recomputeObraReal(o); }
   }
-  closeModal(); renderAll();
+  closeModal(); renderAll(); toast(editId ? 'Gasto actualizado' : (tipo==='obra' && getObra(obraId) ? `Gasto registrado en ${getObra(obraId).code}` : 'Gasto registrado'));
 }
 
 function openModalFinalizarPago(pagoId){
@@ -5114,7 +5186,7 @@ function submitFinalizarPago(pagoId){
       state.caja -= monto;
     }
   }
-  closeModal(); renderAll();
+  closeModal(); renderAll(); toast('Pago registrado');
 }
 // Pagos con fecha futura (ej: cheques diferidos) quedan "programados": el
 // compromiso queda anotado pero la caja/fondo recién se descuenta cuando
@@ -5315,7 +5387,7 @@ function submitMovimientoFima(){
     state.pagos.push({id:newId('p'), tipo:tipoGasto, obraId: tipoGasto==='obra' ? obraId : null, categoria, concepto, origenFondo:fondo, numeroOC, cantidad:1, unitario:monto, ivaAplica:false, monto, proveedorId, numeroFactura, fechaFactura:fecha, formaPago:'FIMA', fechaPago:fecha, pagosRealizados:[{fecha, monto, fondo, formaPago:'FIMA'}]});
     if(tipoGasto==='obra'){ const o = getObra(obraId); if(o) recomputeObraReal(o); }
   }
-  closeModal(); renderAll();
+  closeModal(); renderAll(); toast('Movimiento de FIMA registrado');
 }
 
 /* ======================= INIT ======================= */
@@ -5478,7 +5550,7 @@ function renderIvaReporte(mes){
   }).join('') : `<tr class="empty-row"><td colspan="6">Sin facturas de compra este mes</td></tr>`;
 }
 
-function renderAllSinGuardar(){ renderDashboard(); renderObraLista(); if(!document.getElementById('obra-sub-detalle').classList.contains('hidden')) renderObraDetail(); renderJornales(); renderOrdenes(); renderFima(); renderStock(); renderPagos(); renderResultados(); }
+function renderAllSinGuardar(){ renderDashboard(); renderObraLista(); if(!document.getElementById('obra-sub-detalle').classList.contains('hidden')) renderObraDetail(); renderJornales(); renderOrdenes(); renderFima(); renderStock(); renderPagos(); renderResultados(); renderAnual(); }
 function renderAll(){ renderAllSinGuardar(); scheduleSave(); }
 // Corrige, una vez al abrir la app, cualquier obra cuyo `real` haya quedado
 // desincronizado por algún bug viejo (de guardado, de conflicto, o lo que
@@ -5504,6 +5576,265 @@ function repararFondos(){
   recomputeFondos();
   return JSON.stringify(state.fondos)!==anterior;
 }
+/* ======================= BARRA SUPERIOR + BUSCADOR GLOBAL ======================= */
+// La barra de arriba reemplaza al botón ☰ que flotaba sobre los títulos:
+// queda fija con su propio fondo, muestra en qué sección se está y tiene un
+// buscador que encuentra obras, proveedores, órdenes de compra y personal.
+const NOMBRE_VISTA = {dashboard:'Dashboard', obra:'Obras', jornales:'Jornales', ordenes:'Órdenes de compra', pagos:'Pagos', fima:'FIMA', stock:'Stock', resultados:'Resultados', anual:'Resumen anual', presupuesto:'Presupuesto'};
+function actualizarTituloBarra(name){
+  const el = document.getElementById('app-topbar-title');
+  if(el) el.textContent = NOMBRE_VISTA[name] || '';
+}
+function resultadosBusquedaGlobal(texto){
+  const q = normTexto(texto);
+  if(q.length<2) return [];
+  const coincide = (...campos)=> normTexto(campos.filter(Boolean).join(' ')).includes(q);
+  const out = [];
+  state.obras.filter(o=>coincide(o.code, o.cliente, o.encargado)).slice(0,6)
+    .forEach(o=>out.push({tipo:'Obra', titulo:o.code, sub:[o.cliente, o.estado].filter(Boolean).join(' · '), ir:()=>goToObra(o.id)}));
+  state.ordenesCompra.filter(o=>coincide(o.numero, o.solicitante, ocProductosTxt(o), getProveedor(o.proveedorId)?.nombre)).slice(0,5)
+    .forEach(o=>out.push({tipo:'Orden de compra', titulo:o.numero, sub:[ordenDestinoTxt(o), o.estado].join(' · '), ir:()=>{ showView('ordenes'); setOrdenesFilter(o.estado); }}));
+  state.proveedores.filter(p=>coincide(p.nombre, p.cuit)).slice(0,5)
+    .forEach(p=>out.push({tipo:'Proveedor', titulo:p.nombre, sub:p.cuit||'', ir:()=>{ showView('pagos'); setPagosFilter('proveedores'); state.selectedProveedorId = p.id; renderPagos(); }}));
+  state.trabajadores.filter(t=>coincide(t.nombre, t.puesto)).slice(0,5)
+    .forEach(t=>out.push({tipo:'Personal', titulo:t.nombre, sub:t.puesto||'', ir:()=>{ showView('jornales'); openModalDetalleSueldo(t.id, today().slice(0,7)); }}));
+  return out;
+}
+let resultadosGlobalesVisibles = [];
+function onBuscadorGlobal(input){
+  const panel = document.getElementById('buscador-global-panel');
+  resultadosGlobalesVisibles = resultadosBusquedaGlobal(input.value);
+  if(normTexto(input.value).length<2){ panel.classList.add('hidden'); return; }
+  panel.innerHTML = resultadosGlobalesVisibles.length
+    ? resultadosGlobalesVisibles.map((r,i)=>`<div class="bg-item" onmousedown="event.preventDefault();elegirBusquedaGlobal(${i})"><span class="bg-tipo">${r.tipo}</span><div><div class="bg-titulo">${escAttr(r.titulo)}</div>${r.sub?`<div class="bg-sub">${escAttr(r.sub)}</div>`:''}</div></div>`).join('')
+    : `<div class="bg-vacio">Sin resultados para "${escAttr(input.value)}"</div>`;
+  panel.classList.remove('hidden');
+}
+function elegirBusquedaGlobal(i){
+  const r = resultadosGlobalesVisibles[i]; if(!r) return;
+  const input = document.getElementById('buscador-global');
+  input.value = ''; input.blur();
+  document.getElementById('buscador-global-panel').classList.add('hidden');
+  r.ir();
+}
+function teclaBuscadorGlobal(ev){
+  if(ev.key==='Enter' && resultadosGlobalesVisibles.length){ ev.preventDefault(); elegirBusquedaGlobal(0); }
+  if(ev.key==='Escape'){ ev.target.value=''; document.getElementById('buscador-global-panel').classList.add('hidden'); ev.target.blur(); }
+}
+
+/* ======================= AVISOS (TOAST) ======================= */
+// Confirmación corta de lo que se acaba de hacer ("Gasto registrado en
+// X-828"), abajo en la pantalla, que se va sola.
+function toast(msg){
+  let cont = document.getElementById('toast-cont');
+  if(!cont){ cont = document.createElement('div'); cont.id = 'toast-cont'; document.body.appendChild(cont); }
+  const t = document.createElement('div');
+  t.className = 'toast';
+  t.innerHTML = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M5 12l5 5L19 7"/></svg><span></span>`;
+  t.querySelector('span').textContent = msg;
+  cont.appendChild(t);
+  setTimeout(()=>{ t.classList.add('saliendo'); setTimeout(()=>t.remove(), 300); }, 2600);
+}
+
+/* ======================= ACCESOS RÁPIDOS ======================= */
+function irAAsistenciaDeHoy(){
+  asisFecha = today();
+  showView('jornales');
+  renderAsistenciaDia();
+  setTimeout(()=>document.getElementById('asistencia-dia')?.scrollIntoView({behavior:'smooth', block:'start'}), 50);
+}
+// "Registrar cobro" desde el Dashboard: primero se elige la obra.
+function openModalCobroRapido(){
+  modalEl.innerHTML = `<h3>Registrar cobro</h3><div class="modal-sub">Elegí la obra del cobro</div>
+    <div class="form-grid"><div class="field span2"><label>Obra</label>${comboHTML('f-cobro-obra', opcionesObras(), null, {placeholder:'Tipeá código o cliente…'})}</div></div>
+    <div class="modal-actions"><button class="btn btn-ghost" onclick="closeModal()">Cancelar</button><button class="btn btn-primary" onclick="seguirCobroRapido()">Siguiente</button></div>`;
+  overlay.classList.add('open');
+  setTimeout(()=>document.getElementById('f-cobro-obra-q')?.focus(), 50);
+}
+function seguirCobroRapido(){
+  const id = document.getElementById('f-cobro-obra').value;
+  if(!getObra(id)){ alert('Elegí la obra.'); return; }
+  openModalIngreso(id);
+}
+
+/* ======================= ASISTENCIA DEL DÍA ======================= */
+// Una lista simple para marcar el día de todo el personal con botones
+// grandes (pensada para el celular), en vez de la grilla semanal. Escribe
+// en los mismos jornales que la grilla, con las mismas marcas de edición.
+let asisFecha = today();
+function diaJornal(trabajadorId, fecha){
+  const lunes = mondayOf(fecha);
+  const idx = Math.round((new Date(fecha+'T00:00:00') - new Date(lunes+'T00:00:00'))/86400000);
+  const row = state.jornales.find(j=>j.trabajadorId===trabajadorId && j.semanaInicio===lunes);
+  return {lunes, idx, cell: row ? row.dias[idx] : {estado:'sin_obra', obraId:null}};
+}
+// Última obra en la que trabajó la persona antes de esa fecha (para no
+// tener que elegirla todos los días).
+function ultimaObraTrabajada(trabajadorId, fecha){
+  for(let i=1;i<=21;i++){
+    const d = diaJornal(trabajadorId, addDays(fecha, -i)).cell;
+    if(d.estado==='trabajado' && d.obraId && getObra(d.obraId)) return d.obraId;
+  }
+  return null;
+}
+function setAsistencia(trabajadorId, fecha, estado){
+  const {lunes, idx, cell} = diaJornal(trabajadorId, fecha);
+  const row = ensureJornalRow(trabajadorId, lunes);
+  row.dias[idx] = {estado, obraId: estado==='trabajado' ? (cell.obraId || ultimaObraTrabajada(trabajadorId, fecha)) : null};
+  marcarEditadoDia(row.id, idx);
+  renderAll();
+}
+function setAsistenciaObra(trabajadorId, fecha, obraId){
+  const {lunes, idx} = diaJornal(trabajadorId, fecha);
+  const row = ensureJornalRow(trabajadorId, lunes);
+  row.dias[idx] = {estado:'trabajado', obraId: obraId || null};
+  marcarEditadoDia(row.id, idx);
+  renderAll();
+}
+function moverAsisFecha(delta){ asisFecha = addDays(asisFecha, delta); renderAsistenciaDia(); }
+function renderAsistenciaDia(){
+  const cont = document.getElementById('asistencia-dia'); if(!cont) return;
+  const ts = [...state.trabajadores].sort((a,b)=>a.nombre.localeCompare(b.nombre));
+  const d = new Date(asisFecha+'T00:00:00');
+  const fechaTxt = d.toLocaleDateString('es-AR', {weekday:'long', day:'numeric', month:'numeric'});
+  const marcados = ts.filter(t=>diaJornal(t.id, asisFecha).cell.estado!=='sin_obra').length;
+  const boton = (t, estado, label, cls)=>{
+    const activo = diaJornal(t.id, asisFecha).cell.estado===estado;
+    return `<button class="asis-btn ${activo?cls:''}" aria-pressed="${activo}" onclick="setAsistencia('${t.id}','${asisFecha}','${estado}')">${label}</button>`;
+  };
+  cont.innerHTML = `
+    <div class="asis-head">
+      <div><h2 style="margin:0;font-size:15px;">Asistencia del día</h2><div class="hint" style="font-size:12px;color:var(--muted);">${marcados} de ${ts.length} marcados</div></div>
+      <div class="asis-nav">
+        <button class="nav-arrow" aria-label="Día anterior" onclick="moverAsisFecha(-1)">‹</button>
+        <span class="asis-fecha">${fechaTxt.charAt(0).toUpperCase()+fechaTxt.slice(1)}</span>
+        <button class="nav-arrow" aria-label="Día siguiente" onclick="moverAsisFecha(1)">›</button>
+        ${asisFecha!==today()?`<span class="link-btn" onclick="asisFecha=today();renderAsistenciaDia()">Hoy</span>`:''}
+      </div>
+    </div>
+    ${ts.length ? `<div class="asis-lista">${ts.map(t=>{
+      const cell = diaJornal(t.id, asisFecha).cell;
+      const obraCombo = cell.estado==='trabajado'
+        ? `<div class="asis-obra">${comboHTML('asis-obra-'+t.id, opcionesObras(), cell.obraId, {placeholder:'Obra (tipeá)…', onchange:(v)=>setAsistenciaObra(t.id, asisFecha, v)})}</div>` : '';
+      return `<div class="asis-fila">
+        <div class="asis-nombre"><b>${t.nombre}</b><span>${esPorDia(t)?'Por día':'Mensual'}${cell.estado==='trabajado'&&!cell.obraId?' · <span style="color:var(--warn);font-weight:600;">falta la obra</span>':''}</span></div>
+        <div class="asis-botones">${boton(t,'trabajado','Trabajó','on-good')}${boton(t,'ausente','Ausente','on-bad')}${boton(t,'sin_obra','Sin obra','on-neutral')}</div>
+        ${obraCombo}
+      </div>`;
+    }).join('')}</div>` : `<div class="hint" style="padding:8px 0;">Todavía no hay personal cargado.</div>`}`;
+}
+
+/* ======================= RESUMEN ANUAL ======================= */
+// Los 12 meses de un año lado a lado con los mismos números que Resultados
+// (cobros y pagos efectivamente hechos, ver computeMesResultado), separados
+// por tipo de gasto, más el comparativo con el año anterior y las obras
+// del año.
+const FILAS_EGRESO_ANUAL = [
+  {clave:'obra', label:'Gastos de obra'}, {clave:'fijos', label:'Costos fijos'}, {clave:'sueldos', label:'Sueldos y jornales'},
+  {clave:'variables', label:'Gastos variables'}, {clave:'stock', label:'Compras de stock'},
+];
+function claveEgresoAnual(p){
+  if(p.tipo==='obra') return 'obra';
+  if(p.tipo==='variable') return 'variables';
+  if(p.tipo==='stock') return 'stock';
+  return p.categoria==='sueldo' ? 'sueldos' : 'fijos';
+}
+function resumenDelAnio(anio){
+  const meses = [...Array(12)].map((_,i)=>`${anio}-${String(i+1).padStart(2,'0')}`);
+  const porMes = meses.map(m=>{
+    const r = computeMesResultado(m);
+    const eg = {obra:0, fijos:0, sueldos:0, variables:0, stock:0};
+    r.egresosPagos.forEach(ev=>{ eg[claveEgresoAnual(ev.pago)] += ev.monto; });
+    r.egresosJornales.forEach(mv=>{ eg.sueldos += mv.monto; });
+    return {mes:m, ingresos:r.totalIngresos, egresos:eg, totalEgresos:r.totalEgresos, resultado:r.resultado};
+  });
+  const tot = {ingresos:0, totalEgresos:0, resultado:0, egresos:{obra:0, fijos:0, sueldos:0, variables:0, stock:0}};
+  porMes.forEach(x=>{ tot.ingresos+=x.ingresos; tot.totalEgresos+=x.totalEgresos; tot.resultado+=x.resultado; Object.keys(tot.egresos).forEach(k=>tot.egresos[k]+=x.egresos[k]); });
+  return {anio, porMes, tot};
+}
+function aniosConDatos(){
+  const fechas = [...allIngresosList().map(i=>i.fecha), ...allPagoEventos().map(e=>e.fecha), today()].filter(Boolean);
+  return [...new Set(fechas.map(f=>f.slice(0,4)))].sort().reverse();
+}
+function obrasDelAnio(anio){
+  return state.obras.filter(o=>
+    (o.fechaInicio||'').startsWith(anio) ||
+    (o.ingresosList||[]).some(i=>(i.fecha||'').startsWith(anio)) ||
+    state.pagos.some(p=>p.obraId===o.id && (p.pagosRealizados||[]).some(pr=>pr.aplicado!==false && (pr.fecha||'').startsWith(anio)))
+  ).map(o=>{
+    const cobrado = (o.ingresosList||[]).reduce((a,i)=>a+i.monto,0);
+    const costo = obraRealTotal(o);
+    const resultado = cobrado - costo;
+    const desvio = obraSinPresupuesto(o) ? null : (costo/obraPresTotal(o) - 1);
+    return {o, cobrado, costo, resultado, margen: cobrado>0 ? resultado/cobrado : null, desvio};
+  }).sort((a,b)=>b.resultado-a.resultado);
+}
+const pctTxt = (x)=> x===null || !isFinite(x) ? '—' : `${x>=0?'+':''}${Math.round(x*100)}%`;
+let anioResumen = null;
+function renderAnual(){
+  const sel = document.getElementById('anual-anio'); if(!sel) return;
+  const anios = aniosConDatos();
+  if(!anioResumen || !anios.includes(anioResumen)) anioResumen = anios[0];
+  sel.innerHTML = anios.map(a=>`<option ${a===anioResumen?'selected':''}>${a}</option>`).join('');
+  const r = resumenDelAnio(anioResumen);
+  const prev = resumenDelAnio(String(+anioResumen-1));
+  const hayPrev = prev.tot.ingresos>0 || prev.tot.totalEgresos>0;
+  const vs = (act, ant)=> hayPrev ? `vs. ${+anioResumen-1}: ${fmtRedondo(ant)}${ant? ` (${pctTxt(act/ant-1)})`:''}` : 'Sin datos del año anterior';
+  const margen = r.tot.ingresos>0 ? r.tot.resultado/r.tot.ingresos : null;
+  document.getElementById('anual-kpis').innerHTML = `
+    <div class="card kpi"><div class="kpi-label">Ingresos del año</div><div class="kpi-value">${fmtRedondo(r.tot.ingresos)}</div><div class="kpi-note">${vs(r.tot.ingresos, prev.tot.ingresos)}</div></div>
+    <div class="card kpi"><div class="kpi-label">Egresos del año</div><div class="kpi-value">${fmtRedondo(r.tot.totalEgresos)}</div><div class="kpi-note">${vs(r.tot.totalEgresos, prev.tot.totalEgresos)}</div></div>
+    <div class="card kpi"><div class="kpi-label">Resultado del año</div><div class="kpi-value" style="color:${r.tot.resultado>=0?'var(--good)':'var(--bad)'};">${fmtRedondo(r.tot.resultado)}</div><div class="kpi-note">${vs(r.tot.resultado, prev.tot.resultado)}</div></div>
+    <div class="card kpi"><div class="kpi-label">Margen</div><div class="kpi-value">${margen===null?'—':Math.round(margen*100)+'%'}</div><div class="kpi-note">Resultado sobre ingresos</div></div>`;
+  // Gráfico: ingresos y egresos de cada mes
+  const max = Math.max(1, ...r.porMes.map(x=>Math.max(x.ingresos, x.totalEgresos)));
+  document.getElementById('anual-grafico').innerHTML = `
+    <div class="anual-barras">${r.porMes.map((x,i)=>`<div class="anual-mes" title="${mesLabel(x.mes)} — ingresos ${fmt(x.ingresos)} · egresos ${fmt(x.totalEgresos)}">
+      <div class="anual-par"><div class="anual-bar ing" style="height:${Math.round(x.ingresos/max*100)}%"></div><div class="anual-bar eg" style="height:${Math.round(x.totalEgresos/max*100)}%"></div></div>
+      <div class="anual-lbl">${MES_CORTO[i]}</div></div>`).join('')}</div>
+    <div class="anual-leyenda"><span><i class="ing"></i>Ingresos</span><span><i class="eg"></i>Egresos</span></div>`;
+  // Tabla de 12 meses
+  const celdas = (fn, cls)=> r.porMes.map(x=>`<td class="num ${cls||''}">${fn(x) ? fmtRedondo(fn(x)) : '<span style="color:var(--muted-2);">—</span>'}</td>`).join('');
+  const fila = (label, fn, totVal, cls, estilo)=> `<tr class="${cls||''}"${estilo?` style="${estilo}"`:''}><th scope="row">${label}</th>${celdas(fn)}<td class="num" style="font-weight:700;">${fmtRedondo(totVal)}</td></tr>`;
+  document.getElementById('anual-tabla').innerHTML = `
+    <thead><tr><th scope="col">Concepto</th>${MES_CORTO.map(m=>`<th scope="col" class="num">${m}</th>`).join('')}<th scope="col" class="num">Total</th></tr></thead>
+    <tbody>
+      ${fila('Ingresos (cobrado)', x=>x.ingresos, r.tot.ingresos, '', 'color:var(--good);font-weight:600;')}
+      ${FILAS_EGRESO_ANUAL.map(f=>fila(f.label, x=>x.egresos[f.clave], r.tot.egresos[f.clave])).join('')}
+      ${fila('Total egresos', x=>x.totalEgresos, r.tot.totalEgresos, 'subtotal-row')}
+    </tbody>
+    <tfoot>${`<tr class="subtotal-row"><th scope="row">Resultado</th>${r.porMes.map(x=>`<td class="num" style="color:${x.resultado>=0?'var(--good)':'var(--bad)'};">${x.resultado?fmtRedondo(x.resultado):'—'}</td>`).join('')}<td class="num" style="color:${r.tot.resultado>=0?'var(--good)':'var(--bad)'};">${fmtRedondo(r.tot.resultado)}</td></tr>`}</tfoot>`;
+  // Obras del año
+  const obras = obrasDelAnio(anioResumen);
+  document.getElementById('anual-obras').innerHTML = obras.length ? obras.map(x=>`<tr>
+      <td><span class="link-btn" onclick="goToObra('${x.o.id}')"><span class="obra-code">${x.o.code}</span></span></td>
+      <td>${x.o.cliente||'—'}</td><td>${x.o.estado||'—'}</td>
+      <td class="num">${fmt(x.cobrado)}</td><td class="num">${fmt(x.costo)}</td>
+      <td class="num" style="color:${x.resultado>=0?'var(--good)':'var(--bad)'};font-weight:600;">${fmt(x.resultado)}</td>
+      <td class="num">${x.margen===null?'—':Math.round(x.margen*100)+'%'}</td>
+      <td class="num" style="color:${x.desvio!==null&&x.desvio>0?'var(--bad)':'inherit'};">${x.desvio===null?'Sin presupuesto':pctTxt(x.desvio)}</td>
+    </tr>`).join('') : `<tr class="empty-row"><td colspan="8">No hay obras con movimientos en ${anioResumen}</td></tr>`;
+}
+function setAnioResumen(a){ anioResumen = a; renderAnual(); }
+function imprimirAnual(){
+  const r = resumenDelAnio(anioResumen);
+  const obras = obrasDelAnio(anioResumen);
+  const filaPdf = (label, fn, tot, bold)=> `<tr${bold?' style="font-weight:700;"':''}><td>${label}</td>${r.porMes.map(x=>`<td class="num">${fn(x)?fmtRedondo(fn(x)):'—'}</td>`).join('')}<td class="num" style="font-weight:700;">${fmtRedondo(tot)}</td></tr>`;
+  const header = printHeaderHtml('RESUMEN ANUAL', anioResumen, [`Ingresos ${fmtRedondo(r.tot.ingresos)} · Egresos ${fmtRedondo(r.tot.totalEgresos)}`, `Resultado ${fmtRedondo(r.tot.resultado)}`]);
+  abrirVentanaImpresion(`Resumen anual ${anioResumen}`, `${header}
+    <style>@page{size:landscape} body{max-width:none} td,th{font-size:10.5px;padding:5px 6px;}</style>
+    <table><thead><tr><th>Concepto</th>${MES_CORTO.map(m=>`<th class="num">${m}</th>`).join('')}<th class="num">Total</th></tr></thead><tbody>
+      ${filaPdf('Ingresos (cobrado)', x=>x.ingresos, r.tot.ingresos)}
+      ${FILAS_EGRESO_ANUAL.map(f=>filaPdf(f.label, x=>x.egresos[f.clave], r.tot.egresos[f.clave])).join('')}
+      ${filaPdf('Total egresos', x=>x.totalEgresos, r.tot.totalEgresos, true)}
+      ${filaPdf('Resultado', x=>x.resultado, r.tot.resultado, true)}
+    </tbody></table>
+    <h4 style="margin:18px 0 0;font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:#6B7573;">Obras del año</h4>
+    <table><thead><tr><th>Obra</th><th>Cliente</th><th>Estado</th><th class="num">Cobrado</th><th class="num">Costo real</th><th class="num">Resultado</th><th class="num">Margen</th><th class="num">Desvío</th></tr></thead><tbody>
+      ${obras.map(x=>`<tr><td>${x.o.code}</td><td>${x.o.cliente||'—'}</td><td>${x.o.estado||'—'}</td><td class="num">${fmt(x.cobrado)}</td><td class="num">${fmt(x.costo)}</td><td class="num">${fmt(x.resultado)}</td><td class="num">${x.margen===null?'—':Math.round(x.margen*100)+'%'}</td><td class="num">${x.desvio===null?'—':pctTxt(x.desvio)}</td></tr>`).join('') || '<tr><td colspan="8">Sin obras con movimientos</td></tr>'}
+    </tbody></table>`);
+}
+
 (async function bootstrap(){
   await cargarEstadoInicial();
   // Correcciones automáticas antes de mostrar nada: reparar fechas viejas

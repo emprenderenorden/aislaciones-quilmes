@@ -1439,3 +1439,32 @@ principio de `backend-AppsScript.gs`).
   "Todas", ninguna tildada (= todas), "Solo en curso" y combinado con el
   buscador.
 
+- **Nuevo (11/12): barra superior, buscador global, accesos rápidos,
+  asistencia del día (celular), resumen anual y crédito en el menú.**
+  - **Barra superior fija** (`.app-topbar`): el botón ☰ ya no flota
+    tapando el título de la sección; queda en una barra propia con el
+    nombre de la sección actual (`actualizarTituloBarra`) y un **buscador
+    global** (obras por código/cliente, órdenes de compra, proveedores y
+    personal — Enter abre el primero, Esc cierra).
+  - **Accesos rápidos** en el Dashboard: Registrar gasto, Nueva orden de
+    compra, Registrar cobro (elegís la obra tipeando y abre su cobro) y,
+    **solo en el celular**, "Marcar asistencia de hoy".
+  - **Asistencia del día** (Jornales, **solo en el celular** — a pedido
+    del dueño, es un acceso rápido para el encargado; en la computadora
+    se sigue usando la grilla semanal): una tarjeta por persona con
+    Trabajó / Ausente / Sin obra y la obra tipeando; propone la última obra
+    en la que trabajó. Escribe en los mismos `state.jornales` que la
+    grilla (con `marcarEditadoDia`), sin tocar el guardado.
+  - **Avisos de confirmación** (toast) al registrar gasto, OC, cobro,
+    pago, adelanto, bono, quincena, movimiento FIMA y compra de stock.
+  - **Resumen anual** (nueva sección en el menú, con PDF): KPIs del año
+    contra el anterior, gráfico de ingresos/egresos por mes, tabla mes a
+    mes por tipo de gasto y resultado por obra. Se arma con
+    `computeMesResultado` de cada mes, así coincide con Resultados.
+  - Al pie del menú: "Desarrollado por Emprender en Orden®".
+  - Solo de pantalla, sin backend ni cambios al guardado.
+  - Probado en Chromium contra el backend simulado: título de la barra,
+    barra fija al bajar, buscador, accesos rápidos, asistencia (oculta en
+    computadora, visible a 390px, se guarda en la planilla), totales del
+    resumen anual iguales a la suma de los 12 meses, PDF. Las suites
+    `sync-tests.js` y `funciones-tests.js` siguen pasando.
