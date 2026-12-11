@@ -2,7 +2,15 @@
 <html lang="es">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#7B1E2B">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="AQ Gestión">
 <title>Aislaciones Quilmes · Gestión Financiera</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -250,8 +258,103 @@
   }
   @media (max-width:860px){ .app-topbar{margin:-20px -16px 16px;padding:10px 16px;} .accesos-rapidos{grid-template-columns:repeat(2,minmax(0,1fr));} .solo-mobile.acceso{display:flex !important;} .solo-mobile.asis-card{display:block !important;} }
   @media (max-width:560px){ .app-topbar-title{display:none;} .buscador-global{width:auto;flex:1;} .asis-lista{grid-template-columns:1fr;} }
+
+  /* ======================= CELULAR (diseño mobile) =======================
+     Menú inferior con las 4 secciones de uso diario + «Más»; el menú lateral
+     queda solo para la computadora. Listas como tarjetas, tablas por columnas
+     que se deslizan de costado con la primera columna fija, pestañas que se
+     deslizan y formularios que suben desde abajo a pantalla completa. */
+  .bottom-nav,.app-topbar-marca,.bg-abrir{display:none;}
+  #view-mas .mas-instalar{display:flex;align-items:center;gap:12px;background:var(--teal);color:#fff;border:none;margin-bottom:16px;}
+  .mas-icono{width:44px;height:44px;border-radius:12px;background:#fff;color:var(--teal);font-weight:700;display:flex;align-items:center;justify-content:center;flex-shrink:0;}
+  .mas-instalar .mi-txt{flex:1;min-width:0;} .mas-instalar .mi-t{font-weight:700;font-size:14px;} .mas-instalar .mi-s{font-size:12px;opacity:.85;margin-top:2px;}
+  .mas-instalar button{border:none;background:#fff;color:var(--teal);font-family:inherit;font-weight:700;font-size:13px;padding:10px 14px;border-radius:10px;cursor:pointer;}
+  .mas-lista{background:var(--surface);border:1px solid var(--line);border-radius:12px;margin-bottom:16px;overflow:hidden;}
+  .mas-item{display:flex;align-items:center;gap:12px;min-height:54px;padding:0 16px;border-bottom:1px solid var(--line);cursor:pointer;font-size:14px;font-weight:600;color:var(--ink);background:none;border-left:none;border-right:none;border-top:none;width:100%;text-align:left;font-family:inherit;}
+  .mas-item:last-child{border-bottom:none;} .mas-item svg{color:var(--teal);flex-shrink:0;} .mas-item .mi-n{flex:1;}
+  .mas-item .mi-badge{font-size:11.5px;font-weight:600;color:var(--muted);} .mas-item .mi-badge.nuevo{color:var(--teal);background:var(--teal-soft);padding:3px 8px;border-radius:999px;}
+  .mas-credito{text-align:center;font-size:11.5px;color:var(--muted);margin:20px 0 8px;}
+
+  @media (max-width:860px){
+    body{display:block;}
+    .sidebar,.sidebar-backdrop,.sidebar-backdrop.show{display:none !important;}
+    main{margin-left:0 !important;padding:0 14px calc(92px + env(safe-area-inset-bottom)) !important;}
+    /* Barra superior: marca + nombre de la sección + lupa */
+    .app-topbar{margin:0 -14px 14px !important;padding:calc(10px + env(safe-area-inset-top)) 14px 10px !important;background:var(--surface);min-height:56px;gap:10px;}
+    .app-topbar .menu-toggle-btn{display:none;}
+    .app-topbar-marca{display:flex;width:32px;height:32px;border-radius:8px;background:var(--teal);color:#fff;font-weight:700;font-size:13px;align-items:center;justify-content:center;flex-shrink:0;}
+    .app-topbar-title{display:block !important;font-size:18px;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;}
+    .bg-abrir{display:flex;width:40px;height:40px;border-radius:10px;border:1px solid var(--line);background:var(--surface);color:var(--ink);align-items:center;justify-content:center;cursor:pointer;flex-shrink:0;}
+    .buscador-global{display:none;}
+    .app-topbar.buscando .app-topbar-title,.app-topbar.buscando .app-topbar-marca,.app-topbar.buscando .bg-abrir{display:none !important;}
+    .app-topbar.buscando .buscador-global{display:flex;flex:1;width:auto;height:40px;margin:0;}
+    .buscador-global input{font-size:16px;} /* 16px: el iPhone no hace zoom al tocar */
+    /* El título grande de cada sección ya está en la barra: se saca el repetido */
+    .view > .topbar > div:first-child,#obra-sub-lista > .topbar > div:first-child{display:none;}
+    .view > .topbar,#obra-sub-lista > .topbar{margin-bottom:14px;}
+    .topbar{gap:10px;margin-bottom:16px;}
+    .topbar h1{font-size:19px;}
+    .topbar-actions{width:100%;}
+    .topbar-actions .btn{flex:1 1 auto;min-height:42px;justify-content:center;}
+    .btn{min-height:40px;}
+    /* Menú inferior */
+    .bottom-nav{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));position:fixed;left:0;right:0;bottom:0;z-index:45;background:var(--surface);border-top:1px solid var(--line);padding:6px 0 calc(8px + env(safe-area-inset-bottom));}
+    .bn-item{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-height:56px;border:none;background:none;font-family:inherit;font-size:11px;font-weight:600;color:var(--muted);cursor:pointer;-webkit-tap-highlight-color:transparent;}
+    .bn-item.active{color:var(--teal);font-weight:700;}
+    #toast-cont{bottom:calc(92px + env(safe-area-inset-bottom));width:calc(100% - 32px);}
+    /* KPIs de a dos, más compactos */
+    .kpi-row,.fund-grid{grid-template-columns:repeat(2,minmax(0,1fr)) !important;gap:10px;}
+    .kpi.card,.fund-grid .card{padding:12px;}
+    .kpi .kpi-label{font-size:10.5px;margin-bottom:6px;letter-spacing:.03em;}
+    .kpi .kpi-value{font-size:18px;}
+    .section-title{flex-wrap:wrap;margin:20px 0 10px;}
+    .section-title .hint{font-size:11.5px;}
+    /* Pestañas y filtros: una fila que se desliza de costado */
+    .filter-tabs{flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none;max-width:100%;padding-bottom:2px;}
+    .filter-tabs::-webkit-scrollbar{display:none;}
+    .filter-tab{white-space:nowrap;flex-shrink:0;padding:9px 14px;border-radius:999px;font-size:12.5px;}
+    .section-title > .filter-tabs{width:100%;}
+    /* Tablas por columnas: se deslizan con la primera columna fija */
+    .card-table{padding:0;}
+    .card-table table:not(.tabla-cards) th:first-child,.card-table table:not(.tabla-cards) td:first-child{position:sticky;left:0;z-index:1;background:var(--surface);box-shadow:1px 0 0 var(--line);}
+    .card-table.dark table:not(.tabla-cards) th:first-child,.card-table.dark table:not(.tabla-cards) td:first-child{background:var(--ink);}
+    /* Listas como tarjetas (cada fila es una tarjeta; ver prepararTablasCards) */
+    .card-table.cards-wrap{background:transparent;border:none;padding:0;overflow:visible;}
+    table.tabla-cards,table.tabla-cards tbody,table.tabla-cards tfoot{display:block;width:100%;}
+    table.tabla-cards thead{display:none;}
+    table.tabla-cards tr{display:block;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:10px 14px;margin-bottom:10px;}
+    table.tabla-cards tr:hover{background:var(--surface);}
+    table.tabla-cards td{display:flex;justify-content:flex-end;align-items:center;gap:6px;padding:4px 0 !important;border:none !important;text-align:right;white-space:normal;min-height:24px;}
+    table.tabla-cards td::before{content:attr(data-label);color:var(--muted);font-size:11.5px;font-weight:600;text-align:left;flex-shrink:0;margin-right:auto;padding-right:10px;}
+    table.tabla-cards td[data-vacio]{display:none;}
+    table.tabla-cards td:first-child{font-weight:700;font-size:14px;text-align:left;justify-content:flex-start;padding-bottom:6px !important;}
+    table.tabla-cards td:first-child::before,table.tabla-cards td[data-label=""]::before{display:none;}
+    table.tabla-cards td[data-label=""]:not(:first-child){justify-content:flex-end;flex-wrap:wrap;}
+    table.tabla-cards td:empty{display:none;}
+    table.tabla-cards td[colspan]{display:block;text-align:center;}
+    table.tabla-cards tr.fila-dup,table.tabla-cards tr.bajo-stock{border-color:var(--bad);}
+    table.tabla-cards .link-btn{display:inline-flex;align-items:center;min-height:32px;}
+    /* Formularios: suben desde abajo, a pantalla completa, con botones grandes */
+    .overlay{padding:0;align-items:flex-end;}
+    .modal{max-width:none !important;width:100%;border-radius:18px 18px 0 0;max-height:94vh;max-height:94dvh;overflow-y:auto;padding:20px 16px calc(16px + env(safe-area-inset-bottom));animation:subirModal .22s ease;}
+    .modal .modal-actions{position:sticky;bottom:calc(-16px - env(safe-area-inset-bottom));background:var(--surface);margin:16px -16px calc(-16px - env(safe-area-inset-bottom));padding:12px 16px calc(12px + env(safe-area-inset-bottom));border-top:1px solid var(--line);flex-wrap:wrap;}
+    .modal .modal-actions .btn{flex:1 1 0;min-height:46px;justify-content:center;font-size:14px;}
+    .field input,.field select,.field textarea{font-size:16px;min-height:42px;}
+    .field input[type=checkbox],.field input[type=radio]{min-height:0;}
+    /* Estados de obra como píldoras tocables */
+    .form-grid > .field{min-width:0;}
+    .filtro-estados{flex-wrap:wrap;max-width:100%;gap:6px;scrollbar-width:none;padding-bottom:2px;}
+    .filtro-estados::-webkit-scrollbar{display:none;}
+    .filtro-estados label{flex-shrink:0;white-space:nowrap;border:1px solid var(--line);border-radius:999px;padding:8px 13px;font-size:12.5px;font-weight:600;color:var(--muted);background:var(--surface);}
+    .filtro-estados label input{display:none;}
+    .filtro-estados label:has(input:checked){background:var(--ink);border-color:var(--ink);color:#fff;}
+    .form-grid{grid-template-columns:1fr !important;}
+    .form-grid .span2{grid-column:auto;}
+    .week-nav{gap:8px;}
+  }
+  @keyframes subirModal{from{transform:translateY(40px);opacity:.4;}to{transform:none;opacity:1;}}
   @media (max-width:520px){
-    .kpi-row,.fund-grid,.cat-grid{grid-template-columns:1fr;}
+    .cat-grid{grid-template-columns:1fr;}
     table{font-size:12px;}
   }
 </style>
@@ -315,10 +418,12 @@
     <button class="menu-toggle-btn" onclick="toggleSidebar()" title="Mostrar/ocultar menú" aria-label="Mostrar u ocultar el menú">
       <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
     </button>
+    <div class="app-topbar-marca" aria-hidden="true">AQ</div>
     <div class="app-topbar-title" id="app-topbar-title">Dashboard</div>
+    <button class="bg-abrir" onclick="abrirBuscadorMovil()" aria-label="Buscar en toda la app"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg></button>
     <div class="buscador-global">
       <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
-      <input id="buscador-global" type="search" autocomplete="off" placeholder="Buscar obra, OC, proveedor o persona…" aria-label="Buscar en toda la app" oninput="onBuscadorGlobal(this)" onfocus="onBuscadorGlobal(this)" onkeydown="teclaBuscadorGlobal(event)" onblur="setTimeout(()=>{ if(document.activeElement!==this) document.getElementById('buscador-global-panel').classList.add('hidden'); },150)">
+      <input id="buscador-global" type="search" autocomplete="off" placeholder="Buscar obra, OC, proveedor o persona…" aria-label="Buscar en toda la app" oninput="onBuscadorGlobal(this)" onfocus="onBuscadorGlobal(this)" onkeydown="teclaBuscadorGlobal(event)" onblur="setTimeout(()=>{ if(document.activeElement!==this){ document.getElementById('buscador-global-panel').classList.add('hidden'); cerrarBuscadorMovil(); } },150)">
       <div id="buscador-global-panel" class="buscador-global-panel hidden"></div>
     </div>
   </div>
@@ -712,7 +817,38 @@
     </table></div>
   </div>
 
+
+  <!-- ============ MÁS (celular) ============ -->
+  <div class="view" id="view-mas">
+    <div class="card mas-instalar" id="mas-instalar">
+      <div class="mas-icono">AQ</div>
+      <div class="mi-txt"><div class="mi-t">Instalar la app</div><div class="mi-s" id="mas-instalar-sub">Queda en la pantalla de inicio y abre a pantalla completa</div></div>
+      <button id="mas-instalar-btn" onclick="instalarApp()">Instalar</button>
+    </div>
+    <div class="mas-lista">
+      <button class="mas-item" onclick="showView('ordenes')"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4M9 12h7M9 16h5"/></svg><span class="mi-n">Órdenes de compra</span><span class="mi-badge" id="mas-oc-pend"></span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#9AA3A1" stroke-width="2" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
+      <button class="mas-item" onclick="showView('fima')"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v10M15 9.5c0-1.1-1.3-2-3-2s-3 .9-3 2 1.3 1.7 3 2 3 .9 3 2-1.3 2-3 2-3-.9-3-2"/></svg><span class="mi-n">FIMA</span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#9AA3A1" stroke-width="2" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
+      <button class="mas-item" onclick="showView('stock')"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 8l-9-5-9 5 9 5 9-5z"/><path d="M3 8v8l9 5 9-5V8M12 13v8"/></svg><span class="mi-n">Stock</span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#9AA3A1" stroke-width="2" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
+      <button class="mas-item" onclick="showView('resultados')"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 3h16v18H4z"/><path d="M4 9h16M4 15h16M10 3v18"/></svg><span class="mi-n">Resultados del mes</span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#9AA3A1" stroke-width="2" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
+      <button class="mas-item" onclick="showView('anual')"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span class="mi-n">Resumen anual</span><span class="mi-badge nuevo">Nuevo</span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#9AA3A1" stroke-width="2" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
+    </div>
+    <div class="mas-lista">
+      <button class="mas-item" onclick="openModalConfigEmpresa()"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 21h18M5 21V7l7-4 7 4v14M9 9h1M14 9h1M9 13h1M14 13h1M9 17h1M14 17h1"/></svg><span class="mi-n">Datos de la empresa</span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#9AA3A1" stroke-width="2" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
+      <button class="mas-item" onclick="openModalFirmas()"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 17c3-4 5-4 6 0s3 4 6-2 4-4 6-2"/><path d="M3 21h18"/></svg><span class="mi-n">Firmas</span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#9AA3A1" stroke-width="2" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
+      <button class="mas-item" onclick="openModalValoresJornales()"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.8 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.8.3H9a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.8V9a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z"/></svg><span class="mi-n">Valores de jornales</span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#9AA3A1" stroke-width="2" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
+    </div>
+    <p class="mas-credito">Desarrollado por <b>Emprender en Orden®</b></p>
+  </div>
 </main>
+
+<nav class="bottom-nav" aria-label="Menú principal">
+  <button class="bn-item" data-bn="dashboard" onclick="showView('dashboard')"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 11l9-7 9 7v9a1 1 0 01-1 1h-5v-6H9v6H4a1 1 0 01-1-1z"/></svg>Inicio</button>
+  <button class="bn-item" data-bn="obra" onclick="irAListaObras()"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 21h18M5 21V9l7-5 7 5v12M9 21v-6h6v6"/></svg>Obras</button>
+  <button class="bn-item" data-bn="jornales" onclick="showView('jornales')"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 2v4M16 2v4"/></svg>Jornales</button>
+  <button class="bn-item" data-bn="pagos" onclick="showView('pagos')"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="2" y="6" width="20" height="13" rx="2"/><path d="M2 10h20"/></svg>Pagos</button>
+  <button class="bn-item" data-bn="mas" onclick="showView('mas')"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/></svg>Más</button>
+</nav>
+
 
 <div class="overlay" id="overlay"><div class="modal" id="modal-content"></div></div>
 
@@ -1650,11 +1786,12 @@ function closeMobileSidebar(){
   document.getElementById('sidebar').classList.remove('mobile-open');
   document.getElementById('sidebar-backdrop').classList.remove('show');
 }
-const VALID_VIEWS = ['dashboard','obra','jornales','ordenes','pagos','fima','stock','resultados','anual','presupuesto'];
+const VALID_VIEWS = ['dashboard','obra','jornales','ordenes','pagos','fima','stock','resultados','anual','presupuesto','mas'];
 function applyView(name){
   document.querySelectorAll('.nav-item').forEach(i=>i.classList.toggle('active', i.dataset.view===name || (name==='presupuesto' && i.dataset.view==='obra')));
   document.querySelectorAll('.view').forEach(v=>v.classList.toggle('active', v.id==='view-'+name));
   actualizarTituloBarra(name);
+  marcarMenuInferior(name);
   if(window.innerWidth <= 860) closeMobileSidebar();
 }
 function showView(name){
@@ -5550,7 +5687,7 @@ function renderIvaReporte(mes){
   }).join('') : `<tr class="empty-row"><td colspan="6">Sin facturas de compra este mes</td></tr>`;
 }
 
-function renderAllSinGuardar(){ renderDashboard(); renderObraLista(); if(!document.getElementById('obra-sub-detalle').classList.contains('hidden')) renderObraDetail(); renderJornales(); renderOrdenes(); renderFima(); renderStock(); renderPagos(); renderResultados(); renderAnual(); }
+function renderAllSinGuardar(){ renderDashboard(); renderObraLista(); if(!document.getElementById('obra-sub-detalle').classList.contains('hidden')) renderObraDetail(); renderJornales(); renderOrdenes(); renderFima(); renderStock(); renderPagos(); renderResultados(); renderAnual(); renderMas(); }
 function renderAll(){ renderAllSinGuardar(); scheduleSave(); }
 // Corrige, una vez al abrir la app, cualquier obra cuyo `real` haya quedado
 // desincronizado por algún bug viejo (de guardado, de conflicto, o lo que
@@ -5580,7 +5717,7 @@ function repararFondos(){
 // La barra de arriba reemplaza al botón ☰ que flotaba sobre los títulos:
 // queda fija con su propio fondo, muestra en qué sección se está y tiene un
 // buscador que encuentra obras, proveedores, órdenes de compra y personal.
-const NOMBRE_VISTA = {dashboard:'Dashboard', obra:'Obras', jornales:'Jornales', ordenes:'Órdenes de compra', pagos:'Pagos', fima:'FIMA', stock:'Stock', resultados:'Resultados', anual:'Resumen anual', presupuesto:'Presupuesto'};
+const NOMBRE_VISTA = {dashboard:'Dashboard', obra:'Obras', jornales:'Jornales', ordenes:'Órdenes de compra', pagos:'Pagos', fima:'FIMA', stock:'Stock', resultados:'Resultados', anual:'Resumen anual', presupuesto:'Presupuesto', mas:'Más'};
 function actualizarTituloBarra(name){
   const el = document.getElementById('app-topbar-title');
   if(el) el.textContent = NOMBRE_VISTA[name] || '';
@@ -5835,6 +5972,100 @@ function imprimirAnual(){
     </tbody></table>`);
 }
 
+/* ======================= CELULAR: menú inferior, «Más», tarjetas ======================= */
+// Qué botón del menú inferior queda marcado: las 4 secciones de uso diario
+// tienen el suyo; el resto (OC, FIMA, Stock, Resultados, Resumen anual) vive
+// dentro de «Más».
+function marcarMenuInferior(name){
+  const clave = name==='presupuesto' ? 'obra' : (['dashboard','obra','jornales','pagos'].includes(name) ? name : 'mas');
+  document.querySelectorAll('.bn-item').forEach(b=>b.classList.toggle('active', b.dataset.bn===clave));
+}
+function irAListaObras(){ showView('obra'); showObraSubview('lista'); window.scrollTo(0,0); }
+function abrirBuscadorMovil(){
+  document.querySelector('.app-topbar').classList.add('buscando');
+  const inp = document.getElementById('buscador-global'); inp.focus();
+}
+function cerrarBuscadorMovil(){
+  const inp = document.getElementById('buscador-global');
+  if(!inp.value) document.querySelector('.app-topbar').classList.remove('buscando');
+}
+function renderMas(){
+  const pend = (state.ordenesCompra||[]).filter(o=>o.estado==='pendiente').length;
+  const el = document.getElementById('mas-oc-pend'); if(el) el.textContent = pend ? pend+(pend===1?' pendiente':' pendientes') : '';
+  actualizarTarjetaInstalar();
+}
+
+/* ---- App instalable (PWA) ---- */
+// Android/Chrome avisa con «beforeinstallprompt» que se puede instalar: se
+// guarda el aviso y el botón «Instalar» de «Más» lo dispara. En iPhone no
+// existe ese aviso: se explica cómo agregarla desde Compartir.
+let avisoInstalacion = null;
+const appInstalada = ()=> (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone===true;
+const esIphone = ()=> /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform==='MacIntel' && navigator.maxTouchPoints>1);
+window.addEventListener('beforeinstallprompt', (e)=>{ e.preventDefault(); avisoInstalacion = e; actualizarTarjetaInstalar(); });
+window.addEventListener('appinstalled', ()=>{ avisoInstalacion = null; actualizarTarjetaInstalar(); toast('App instalada'); });
+function actualizarTarjetaInstalar(){
+  const card = document.getElementById('mas-instalar'); if(!card) return;
+  const sub = document.getElementById('mas-instalar-sub'), btn = document.getElementById('mas-instalar-btn');
+  if(appInstalada()){ sub.textContent = 'Ya la estás usando como app'; btn.classList.add('hidden'); return; }
+  btn.classList.remove('hidden');
+  btn.textContent = (avisoInstalacion || !esIphone()) ? 'Instalar' : 'Cómo';
+}
+async function instalarApp(){
+  if(avisoInstalacion){
+    avisoInstalacion.prompt();
+    try{ await avisoInstalacion.userChoice; } catch(e){}
+    avisoInstalacion = null; actualizarTarjetaInstalar(); return;
+  }
+  const pasos = esIphone()
+    ? `<ol style="padding-left:18px;line-height:1.8;font-size:14px;margin:0;"><li>Abrí esta página en <b>Safari</b>.</li><li>Tocá el botón <b>Compartir</b> (el cuadrado con la flecha para arriba).</li><li>Elegí <b>Agregar a inicio</b> y después <b>Agregar</b>.</li></ol>`
+    : `<ol style="padding-left:18px;line-height:1.8;font-size:14px;margin:0;"><li>Abrí esta página en <b>Chrome</b>.</li><li>Tocá el menú <b>⋮</b> (arriba a la derecha).</li><li>Elegí <b>Instalar app</b> o <b>Agregar a la pantalla principal</b>.</li></ol>`;
+  modalEl.innerHTML = `<h3>Instalar la app</h3><div class="modal-sub">Queda un ícono en la pantalla de inicio y se abre a pantalla completa. Los datos son los mismos de siempre.</div>${pasos}
+    <div class="modal-actions"><button class="btn btn-primary" onclick="closeModal()">Entendido</button></div>`;
+  overlay.classList.add('open');
+}
+function registrarServiceWorker(){
+  if(!('serviceWorker' in navigator) || !/^https?:$/.test(location.protocol)) return;
+  navigator.serviceWorker.register('sw.js').catch(()=>{});
+}
+
+/* ---- Listas como tarjetas en el celular ----
+   Estas tablas se ven como tarjetas (una por fila) en pantallas chicas: a
+   cada celda se le pone como etiqueta el título de su columna (data-label)
+   y el CSS de @media (max-width:860px) hace el resto. En la computadora no
+   cambia nada. Se re-etiqueta sola cada vez que una tabla se vuelve a
+   dibujar. */
+const TABLAS_CARDS = ['obras-dashboard-body','vencimientos-body','obra-lista-body','movimientos-fima-body','ordenes-body','pagos-body','pagos-fima-body','proveedores-body','proveedor-detalle-body','stock-body','stock-mov-body','res-ingresos-body','res-egresos-body','res-fima-body','res-pendientes-body','res-cobros-pendientes-body','iva-debito-body','iva-credito-body'];
+function prepararTablasCards(){
+  TABLAS_CARDS.forEach(id=>{
+    const tb = document.getElementById(id); if(!tb) return;
+    const t = tb.closest('table'); if(!t) return;
+    if(!t.classList.contains('tabla-cards')){
+      t.classList.add('tabla-cards');
+      const w = t.closest('.card-table'); if(w) w.classList.add('cards-wrap');
+    }
+    const heads = [...t.querySelectorAll('thead th')].map(th=>th.textContent.trim());
+    t.querySelectorAll('tbody tr, tfoot tr').forEach(tr=>{
+      if(tr.dataset.lab) return;
+      let i = 0;
+      [...tr.children].forEach(td=>{
+        if(!td.hasAttribute('data-label')) td.setAttribute('data-label', heads[i]||'');
+        // celdas sin dato ("—" o vacías): en la tarjeta no ocupan un renglón
+        const txt = td.textContent.trim();
+        if(td.colSpan<=1 && (txt==='' || txt==='—' || txt==='-') && !td.querySelector('input,select,button,.link-btn,img')) td.setAttribute('data-vacio','');
+        i += td.colSpan||1;
+      });
+      tr.dataset.lab = '1';
+    });
+  });
+}
+let tablasCardsPendiente = false;
+new MutationObserver(()=>{
+  if(tablasCardsPendiente) return;
+  tablasCardsPendiente = true;
+  requestAnimationFrame(()=>{ tablasCardsPendiente = false; prepararTablasCards(); });
+}).observe(document.querySelector('main'), {childList:true, subtree:true});
+
 (async function bootstrap(){
   await cargarEstadoInicial();
   // Correcciones automáticas antes de mostrar nada: reparar fechas viejas
@@ -5857,12 +6088,14 @@ function imprimirAnual(){
   bootCompleto = true;
   programarRefrescoAuto();
   iniciarControlDeVersion();
+  registrarServiceWorker();
+  prepararTablasCards();
   if(huboReparacionFechas || huboMaduraciones || huboMigracionJornales || huboReparacionIngresos || huboReparacionReal || huboReparacionIdsFima || huboReparacionFondos) saveState();
   const overlay = document.getElementById('loading-overlay');
   if(overlay){ overlay.style.opacity='0'; setTimeout(()=>overlay.remove(), 300); }
   const initialView = location.hash.slice(1);
   if(VALID_VIEWS.includes(initialView)) applyView(initialView);
-  else location.hash = 'dashboard';
+  else { location.hash = 'dashboard'; marcarMenuInferior('dashboard'); }
 })();
 </script>
 </body>

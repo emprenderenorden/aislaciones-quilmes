@@ -1468,3 +1468,46 @@ principio de `backend-AppsScript.gs`).
     computadora, visible a 390px, se guarda en la planilla), totales del
     resumen anual iguales a la suma de los 12 meses, PDF. Las suites
     `sync-tests.js` y `funciones-tests.js` siguen pasando.
+- **Nuevo (11/12): diseño para celular y app instalable.** Aplicado el
+  diseño aprobado por el dueño (canvas "Aislaciones Quilmes en el
+  celular"). Todo vive en `@media (max-width:860px)` — en la computadora no
+  cambia nada (menú lateral, tablas y formularios como siempre).
+  - **Menú inferior** (`.bottom-nav`): Inicio · Obras · Jornales · Pagos ·
+    **Más**. El menú lateral se oculta en el celular. «Más» (`#view-mas`,
+    vista `mas`) junta Órdenes de compra (con las pendientes), FIMA, Stock,
+    Resultados, Resumen anual, Datos de la empresa, Firmas, Valores de
+    jornales y el crédito "Desarrollado por Emprender en Orden®".
+    `marcarMenuInferior` marca el botón según la vista.
+  - **Barra superior**: marca AQ + nombre de la sección + lupa que despliega
+    el buscador general. El título grande repetido de cada sección se oculta.
+  - **Listas como tarjetas**: las tablas de `TABLAS_CARDS` (obras, pagos,
+    OC, FIMA, stock, proveedores, vencimientos, Resultados, IVA) se ven como
+    una tarjeta por fila. `prepararTablasCards` (con un MutationObserver
+    sobre `main`) etiqueta cada celda con el título de su columna
+    (`data-label`) y marca las vacías ("—") para no mostrarlas. Las tablas
+    que se leen por columnas (grilla semanal y historial de Jornales,
+    Costos fijos, Resumen anual, Presupuestado vs. real, Planilla de Pagos)
+    se deslizan de costado con la primera columna fija.
+  - **Pestañas** de Pagos/OC en una fila que se desliza; estados de Obras
+    como píldoras. **Formularios** suben desde abajo, casi a pantalla
+    completa, con los botones fijos abajo y grandes; campos a 16px para que
+    el iPhone no haga zoom.
+  - **App instalable (PWA)**: `manifest.webmanifest`, `sw.js` e íconos
+    (`icon-192.png`, `icon-512.png`, `icon-maskable-512.png`,
+    `apple-touch-icon.png`) en la raíz del repo. «Más» → "Instalar" usa el
+    aviso del navegador (Android/Chrome) o explica los pasos (iPhone:
+    Safari → Compartir → Agregar a inicio). El service worker **solo**
+    maneja la página y los íconos: la página se pide siempre a la red
+    primero (la copia guardada solo se usa sin conexión) y **nunca** toca
+    los pedidos al Apps Script ni a otros dominios — el guardado y la
+    lectura de la planilla no cambian, y el control de versión sigue
+    funcionando igual.
+  - No toca el backend ni el guardado.
+  - Probado en Chromium a 390px contra el backend simulado: ninguna sección
+    se desborda de costado (Dashboard, Obras, detalle de obra, Jornales,
+    Pagos, Costos fijos, Más, OC, FIMA, Stock, Resultados, Resumen anual),
+    menú inferior y «Más», buscador, formularios. Servida por http: service
+    worker activo, manifest e íconos, una versión nueva publicada se
+    detecta y se abre al recargar, sin conexión abre la última copia. En la
+    computadora todo igual. Las suites `sync-tests.js` y
+    `funciones-tests.js` siguen pasando.
