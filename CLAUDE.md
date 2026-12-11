@@ -1425,4 +1425,17 @@ principio de `backend-AppsScript.gs`).
   (`registrarPagoDesdePestana`): gasto de obra o variable con el tipo ya
   elegido, o la compra de stock. Solo de pantalla, sin cambios de datos ni
   de backend. Probado (`funciones-tests.js`, F7).
+- **Cambio (11/12): filtro de estados múltiple en la lista de Obras.** El
+  desplegable de Estado (un solo estado o "Todos") pasó a ser casillas
+  tildables, una por estado (`ESTADOS_OBRA`): se ven las obras de
+  cualquiera de los estados tildados; sin ninguno tildado se ven todas.
+  Accesos rápidos "Todas" y "Solo en curso". La primera vez arranca con
+  "Obra en curso"; después **recuerda lo último tildado en ese
+  dispositivo** (`localStorage`, clave `aq-filtro-estados-obra`, a pedido
+  del dueño — si el navegador no permite guardarlo, vuelve a "en curso").
+  Se combina con el buscador y las fechas como antes. Solo de pantalla,
+  sin backend. Probado en Chromium: por defecto solo en curso; en curso +
+  finalizada + borrador; al volver a abrir recuerda la selección;
+  "Todas", ninguna tildada (= todas), "Solo en curso" y combinado con el
+  buscador.
 
