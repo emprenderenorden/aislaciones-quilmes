@@ -1511,3 +1511,40 @@ principio de `backend-AppsScript.gs`).
     detecta y se abre al recargar, sin conexión abre la última copia. En la
     computadora todo igual. Las suites `sync-tests.js` y
     `funciones-tests.js` siguen pasando.
+- **Fix (14/12): Planilla de Pagos de la obra — la Diferencia daba negativa
+  en obras con ganancia, y la ganancia a repartir estaba inflada.** El dueño
+  reportó la obra X-953 (sin jornales, con buena ganancia) con Diferencia
+  −$216.379.
+  - **Causa:** la ganancia a repartir (`obraDistribucionGanancia`) se
+    calculaba como cobrado (CON IVA) − costo real (con IVA), sin restar el
+    IIBB ni la comisión del vendedor. Así quedaban adentro del reparto a
+    socios/AQ el IVA a pagar, el IIBB y la comisión, que la Planilla además
+    apartaba en sus propias líneas (contados dos veces). Encima, los gastos
+    de la obra (pendientes, combustible) se restaban dentro de esa ganancia
+    y otra vez como líneas propias.
+  - **Arreglo — ganancia neta real** = cobrado sin IVA − IIBB − comisión
+    vendedor − costo real sin IVA (costo real menos el crédito de IVA de los
+    gastos de la obra, `obraIvaCredito`). Es la misma función que usa
+    "Presupuestado vs. real", así que ahí también cambian la ganancia y los
+    montos de cada socio y AQ (la fila pasó a llamarse "Ganancia neta a
+    repartir (sin IVA, IIBB ni comisión)", comparable con la del
+    presupuesto: beneficio − descuento).
+  - **Planilla de Pagos** (pantalla y PDF), pensada para que el tesorero
+    sepa qué plata guardar para cada pago futuro: arriba Cobrado − lo ya
+    pagado de la obra (por categoría) = **Disponible**; abajo solo lo que
+    falta pagar — IVA, IIBB, pagos pendientes/programados (y el saldo de un
+    parcial), materiales de stock a reponer, comisión del vendedor y la
+    ganancia a repartir desglosada (% y monto de cada socio y AQ). Se sacó
+    la sección "Combustible" (un combustible ya pagado está en "ya pagado";
+    uno pendiente, en pendientes). **Diferencia = Disponible − Total a
+    apartar**, que ahora es exactamente lo que queda para los jornales de
+    la obra (están en el costo real pero no generan un gasto propio).
+  - Ojo: las obras ya repartidas con el cálculo viejo se repartieron de
+    más (por la parte de IVA, IIBB y comisión).
+  - Sin cambios de backend ni de datos.
+  - Probado en Chromium: la X-953 con sus datos reales da ganancia
+    $1.088.910,60 (LF/LP $362.933,90, AQ $363.042,79), disponible =
+    total a apartar = $1.970.688,35 y Diferencia $0,00; una obra con
+    stock usado, un pago parcial, comisión 5% y $70.000 de jornales da
+    Diferencia $70.000; PDF sin errores. `sync-tests.js` y
+    `funciones-tests.js` siguen pasando.

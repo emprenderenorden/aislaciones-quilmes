@@ -1915,44 +1915,59 @@ function renderDashboard(){
 // socios y AQ (empresa, se queda con el resto) — mismo cálculo que se usa
 // tanto en "Presupuestado vs. real" como en la Planilla de Pagos, para no
 // tener la fórmula duplicada en dos lugares.
+//
+// Ganancia neta real = cobrado SIN IVA − IIBB − comisión del vendedor −
+// costo real SIN IVA. El IVA no es ganancia (el débito se le paga a AFIP y
+// el crédito de los gastos se recupera ahí mismo), el IIBB tampoco, y la
+// comisión la paga el cliente encima del precio (igual que en el armador de
+// presupuesto: Subtotal previo de comisiones + comisión). Antes se calculaba
+// como "cobrado (con IVA) − costo real (con IVA)", lo que dejaba adentro de
+// la ganancia a repartir el IVA a pagar, el IIBB y la comisión — y la
+// Planilla de Pagos los terminaba apartando dos veces.
+function obraIvaCredito(o){
+  return state.pagos.filter(p=>p.obraId===o.id && p.ivaAplica).reduce((a,p)=>a + pagoIvaMonto(p), 0);
+}
 function obraDistribucionGanancia(o){
   const pd = o.presupuestoDetalle || {};
   const ivaPct = pd.ivaPct ?? 21;
+  const iibbPct = pd.iibbPct ?? 0;
   const co = o.comisionOverride;
   const vendedorModo = co ? co.modo : (pd.vendedorModo||'pct');
   const vendedorValor = co ? co.valor : (vendedorModo==='monto' ? (pd.vendedorMonto||0) : (pd.vendedorPct??0));
   const facturadoSinIvaReal = o.ingresos.cobrado / (1+ivaPct/100);
   const cobradoRatio = o.ingresos.facturado>0 ? o.ingresos.cobrado/o.ingresos.facturado : 0;
   const comisionVendedor = vendedorModo==='monto' ? vendedorValor*cobradoRatio : facturadoSinIvaReal*(vendedorValor/100);
-  const gananciaNeta = o.ingresos.cobrado - obraRealTotal(o);
+  const iibb = facturadoSinIvaReal * (iibbPct/100);
+  const ivaCredito = obraIvaCredito(o);
+  const costoRealSinIva = obraRealTotal(o) - ivaCredito;
+  const gananciaNeta = facturadoSinIvaReal - iibb - comisionVendedor - costoRealSinIva;
   const socio1Nombre = pd.socio1Nombre || 'Socio 1', socio1Pct = pd.socio1Pct ?? 0;
   const socio2Nombre = pd.socio2Nombre || 'Socio 2', socio2Pct = pd.socio2Pct ?? 0;
   const socio1Monto = gananciaNeta*socio1Pct/100, socio2Monto = gananciaNeta*socio2Pct/100;
   const aqMonto = gananciaNeta - socio1Monto - socio2Monto;
-  return { comisionVendedor, facturadoSinIvaReal, gananciaNeta, socio1Nombre, socio1Pct, socio1Monto, socio2Nombre, socio2Pct, socio2Monto, aqMonto };
+  const aqPct = 100 - socio1Pct - socio2Pct;
+  return { comisionVendedor, facturadoSinIvaReal, iibb, ivaCredito, costoRealSinIva, gananciaNeta, socio1Nombre, socio1Pct, socio1Monto, socio2Nombre, socio2Pct, socio2Monto, aqPct, aqMonto };
 }
-// Junta los items de la "Planilla de Pagos" de la obra (la hoja final que
-// se imprimía en Excel y se le pasaba a otra persona del equipo para
-// gestionar las compras/pagos pendientes) — impuestos, materiales de stock
-// a reponer, combustible y comisiones. No incluye los costos que ya se
-// pagan por el circuito normal de Pagos/OC (esos ya se ven en "Materiales
-// y gastos reales de la obra"), es específicamente lo que hay que
-// gestionar aparte. Se usa tanto para mostrarla en pantalla como para el PDF.
+// Planilla de Pagos de la obra: para que el tesorero sepa qué plata de lo
+// cobrado de esta obra tiene que guardar para cada pago FUTURO. Arriba:
+// cobrado − lo ya pagado de la obra = plata disponible. Abajo, solo lo que
+// falta pagar: IVA a pagar, IIBB, gastos de la obra pendientes/programados
+// (y el saldo de los parciales), materiales de stock a reponer, comisión
+// del vendedor y la ganancia a repartir (socios y AQ). Cada gasto de la
+// obra aparece una sola vez (o ya pagado, o pendiente). Lo que sobra
+// (Diferencia) es la plata que queda para los jornales de la obra, que
+// están en el costo real pero no generan un gasto propio de la obra.
+// Se usa tanto para mostrarla en pantalla como para el PDF.
 function obraPlanillaPagos(o){
-  const pd = o.presupuestoDetalle || {};
-  const iibbPct = pd.iibbPct ?? 0;
   const dist = obraDistribucionGanancia(o);
   // IVA de la obra: débito (de sus cobros) menos crédito (de sus gastos
   // con IVA) — mismo criterio que el Reporte de IVA general (ver
-  // allIngresosCobrados/pagoIvaMonto), pero acumulado de toda la obra en
-  // vez de cortado por mes.
+  // allIngresosCobrados/pagoIvaMonto), pero acumulado de toda la obra.
   const ivaDebito = (o.ingresosList||[]).reduce((a,i)=>a + (i.monto - i.monto/1.21), 0);
-  const ivaCredito = state.pagos.filter(p=>p.obraId===o.id && p.ivaAplica).reduce((a,p)=>a + pagoIvaMonto(p), 0);
-  const iva = ivaDebito - ivaCredito;
-  const iibb = dist.facturadoSinIvaReal * (iibbPct/100);
-  // Materiales a reponer: solo lo que se usó de stock para esta obra (lo
-  // que ya se compró directo para la obra se paga por el circuito normal
-  // de Pagos/OC, no entra acá).
+  const iva = ivaDebito - dist.ivaCredito;
+  const iibb = dist.iibb;
+  // Materiales a reponer: lo que se usó de stock para esta obra (hay que
+  // volver a comprarlo).
   const porMaterial = {};
   state.stockMovimientos.forEach(m=>{
     if(m.tipo!=='consumo' || m.obraId!==o.id) return;
@@ -1965,27 +1980,33 @@ function obraPlanillaPagos(o){
     return { nombre: item?item.nombre:'Material eliminado', unidad: item?item.unidad:'', cantidad:v.cantidad, monto:v.monto };
   });
   const materialesTotal = materiales.reduce((a,m)=>a+m.monto,0);
-  // Combustible: mismo cálculo que ya usa la card "Combustible" de la obra.
-  const pagosObra = state.pagos.filter(p=>p.obraId===o.id);
-  const combustibleDirecto = pagosObra.filter(p=>p.categoria==='combustible').reduce((a,p)=>a+p.monto,0);
-  const telepase = pagosObra.filter(p=>p.categoria==='telepase').reduce((a,p)=>a+p.monto,0);
-  const logisticaSinDividir = Math.max(0, o.real.logistica - combustibleDirecto - telepase);
-  const combustible = combustibleDirecto + logisticaSinDividir;
-  const comisionesTotal = dist.comisionVendedor + dist.socio1Monto + dist.socio2Monto + dist.aqMonto;
-  // Pagos de la obra todavía sin salir de caja/fondo (Pendiente o
-  // Programado) — para que el equipo sepa cuánto separar además de lo de
-  // arriba. Deja afuera Pagado/Parcial (ya salió o ya cuenta como costo
-  // real) y las OC todavía no marcadas "comprada" (no generaron un pago).
-  const pendientes = pagosObra.filter(p=>p.tipo==='obra' && ['pendiente','sin_fecha','programado'].includes(pagoEstado(p))).map(p=>({
-    id:p.id, concepto:p.concepto, categoria: catLabel[p.categoria]||p.categoria,
-    proveedor: getProveedor(p.proveedorId)?.nombre || '—', monto:p.monto, fechaPago:p.fechaPago,
-    estado: pagoEstadoInfo(pagoEstado(p)).txt
-  }));
+  // Gastos de la obra: lo ya pagado (agrupado por categoría) y lo que falta
+  // pagar (pendiente, programado o saldo de un parcial).
+  const pagosObra = state.pagos.filter(p=>p.obraId===o.id && p.tipo==='obra');
+  const pagadoPorCat = {};
+  pagosObra.forEach(p=>{
+    const pagado = p.monto - pagoSaldo(p);
+    if(pagado < MEDIO_CENTAVO) return;
+    const cat = catLabel[p.categoria]||p.categoria||'Otros';
+    pagadoPorCat[cat] = (pagadoPorCat[cat]||0) + pagado;
+  });
+  const yaPagado = Object.entries(pagadoPorCat).map(([categoria,monto])=>({categoria, monto}));
+  const yaPagadoTotal = yaPagado.reduce((a,x)=>a+x.monto,0);
+  const pendientes = pagosObra.filter(p=>pagoSaldo(p) >= MEDIO_CENTAVO).map(p=>{
+    const est = pagoEstado(p);
+    return {
+      id:p.id, concepto:p.concepto, categoria: catLabel[p.categoria]||p.categoria,
+      proveedor: getProveedor(p.proveedorId)?.nombre || '—', monto:pagoSaldo(p), fechaPago:p.fechaPago,
+      estado: pagoEstadoInfo(est).txt + (est==='parcial' ? ' — saldo' : '')
+    };
+  });
   const pendientesTotal = pendientes.reduce((a,p)=>a+p.monto,0);
-  const totalPagos = iva + iibb + materialesTotal + combustible + comisionesTotal + pendientesTotal;
   const cobrado = o.ingresos.cobrado;
-  const diferencia = cobrado - totalPagos;
-  return { iva, iibb, materiales, materialesTotal, combustible, dist, comisionesTotal, pendientes, pendientesTotal, totalPagos, cobrado, diferencia };
+  const disponible = cobrado - yaPagadoTotal;
+  const comisionesTotal = dist.comisionVendedor + dist.gananciaNeta;
+  const totalApartar = iva + iibb + pendientesTotal + materialesTotal + comisionesTotal;
+  const diferencia = disponible - totalApartar;
+  return { iva, iibb, materiales, materialesTotal, dist, comisionesTotal, yaPagado, yaPagadoTotal, pendientes, pendientesTotal, cobrado, disponible, totalApartar, diferencia };
 }
 function renderObraPlanillaPagosCard(o){
   const p = obraPlanillaPagos(o);
@@ -1993,12 +2014,17 @@ function renderObraPlanillaPagosCard(o){
   const seccionRow = (txt)=>`<tr class="subtotal-row"><td colspan="2">${txt}</td></tr>`;
   const filaMaterial = (m)=>`<tr><td>${m.nombre} (${m.cantidad}${m.unidad?' '+m.unidad:''})</td><td class="num">${fmt(m.monto)}</td></tr>`;
   const filaPendiente = (x)=>`<tr><td>${x.concepto} — ${x.categoria}${x.proveedor!=='—'?' · '+x.proveedor:''}<div class="sub" style="font-size:11px;color:var(--muted);margin-top:2px;">${x.estado}${x.fechaPago?' · '+fmtFecha(x.fechaPago):''}</div></td><td class="num">${fmt(x.monto)}</td></tr>`;
+  const pctTxt = (n)=> `${Math.round(n*100)/100}%`;
   return `
     <div class="section-title"><h2>Planilla de Pagos</h2><div class="st-actions"><span class="link-btn" onclick="imprimirPlanillaPagos('${o.id}')" title="Abrir para imprimir o guardar como PDF">⬇ Descargar PDF</span></div></div>
     <div class="card card-table dark"><table>
       <thead><tr><th>Concepto</th><th class="num">Monto</th></tr></thead>
       <tbody>
-        ${seccionRow('Impuestos')}
+        ${seccionRow('Plata disponible de la obra')}
+        <tr><td>Cobrado</td><td class="num">${fmt(p.cobrado)}</td></tr>
+        ${p.yaPagado.map(x=>`<tr><td>− Ya pagado: ${x.categoria}</td><td class="num">−${fmt(x.monto)}</td></tr>`).join('')}
+        <tr class="subtotal-row"><td>Disponible</td><td class="num">${fmt(p.disponible)}</td></tr>
+        ${seccionRow('Impuestos a pagar')}
         <tr><td>IVA</td><td class="num">${fmt(p.iva)}</td></tr>
         ${notaRow('IVA: poner en FIMA para pagar a 60 días')}
         <tr><td>IIBB</td><td class="num">${fmt(p.iibb)}</td></tr>
@@ -2007,24 +2033,23 @@ function renderObraPlanillaPagosCard(o){
         ${p.pendientes.length ? p.pendientes.map(filaPendiente).join('') : '<tr class="empty-row"><td colspan="2">Sin pagos pendientes ni programados en esta obra</td></tr>'}
         <tr><td>Total</td><td class="num">${fmt(p.pendientesTotal)}</td></tr>
         ${notaRow('Separar esta plata para las compras/facturas ya comprometidas')}
-        ${seccionRow('Materiales a reponer')}
+        ${seccionRow('Materiales a reponer (stock usado)')}
         ${p.materiales.length ? p.materiales.map(filaMaterial).join('') : '<tr class="empty-row"><td colspan="2">Sin materiales de stock consumidos en esta obra</td></tr>'}
         <tr><td>Total</td><td class="num">${fmt(p.materialesTotal)}</td></tr>
         ${notaRow('Conseguir el mejor precio')}
-        ${seccionRow('Combustible')}
-        <tr><td>Combustible (reponer)</td><td class="num">${fmt(p.combustible)}</td></tr>
-        ${notaRow('Transferir a Edenred')}
-        ${seccionRow('Comisiones')}
-        <tr><td>Vendedor</td><td class="num">${fmt(p.dist.comisionVendedor)}</td></tr>
-        <tr><td>${p.dist.socio1Nombre} (${p.dist.socio1Pct}%)</td><td class="num">${fmt(p.dist.socio1Monto)}</td></tr>
-        <tr><td>${p.dist.socio2Nombre} (${p.dist.socio2Pct}%)</td><td class="num">${fmt(p.dist.socio2Monto)}</td></tr>
-        <tr><td>AQ (resto)</td><td class="num">${fmt(p.dist.aqMonto)}</td></tr>
+        ${seccionRow('Comisiones y ganancia a repartir')}
+        <tr><td>Comisión vendedor</td><td class="num">${fmt(p.dist.comisionVendedor)}</td></tr>
+        <tr><td>Ganancia neta a repartir</td><td class="num">${fmt(p.dist.gananciaNeta)}</td></tr>
+        ${notaRow('Cobrado sin IVA − IIBB − comisión − costos de la obra sin IVA')}
+        <tr><td>${p.dist.socio1Nombre} (${pctTxt(p.dist.socio1Pct)})</td><td class="num">${fmt(p.dist.socio1Monto)}</td></tr>
+        <tr><td>${p.dist.socio2Nombre} (${pctTxt(p.dist.socio2Pct)})</td><td class="num">${fmt(p.dist.socio2Monto)}</td></tr>
+        <tr><td>AQ — resto (${pctTxt(p.dist.aqPct)})</td><td class="num">${fmt(p.dist.aqMonto)}</td></tr>
         ${notaRow('La ganancia de AQ va al fondo FIMA para gastos fijos')}
         ${seccionRow('Total')}
-        <tr><td>Total pagos</td><td class="num">${fmt(p.totalPagos)}</td></tr>
-        <tr><td>Cobrado</td><td class="num">${fmt(p.cobrado)}</td></tr>
-        <tr class="subtotal-row"><td>Diferencia</td><td class="num" style="color:${p.diferencia>=0?'var(--good)':'var(--bad)'};">${fmt(p.diferencia)}</td></tr>
-        ${notaRow('La diferencia se usará para pagar parte de los jornales')}
+        <tr><td>Disponible</td><td class="num">${fmt(p.disponible)}</td></tr>
+        <tr><td>Total a apartar</td><td class="num">${fmt(p.totalApartar)}</td></tr>
+        <tr class="subtotal-row"><td>Diferencia</td><td class="num" style="color:${p.diferencia>=-MEDIO_CENTAVO?'var(--good)':'var(--bad)'};">${fmt(p.diferencia)}</td></tr>
+        ${notaRow('La diferencia queda para pagar los jornales de la obra')}
       </tbody>
     </table></div>`;
 }
@@ -2034,10 +2059,18 @@ function imprimirPlanillaPagos(obraId){
   const notaRow = (txt)=>`<tr><td colspan="2" style="font-size:10.5px;color:#6B7573;font-style:italic;">${txt}</td></tr>`;
   const filaMaterial = (m)=>`<tr><td>${m.nombre} (${m.cantidad}${m.unidad?' '+m.unidad:''})</td><td class="num">${fmt(m.monto)}</td></tr>`;
   const filaPendiente = (x)=>`<tr><td>${x.concepto} — ${x.categoria}${x.proveedor!=='—'?' · '+x.proveedor:''} <span style="color:#6B7573;">(${x.estado}${x.fechaPago?' · '+fmtFecha(x.fechaPago):''})</span></td><td class="num">${fmt(x.monto)}</td></tr>`;
+  const pctTxt = (n)=> `${Math.round(n*100)/100}%`;
   const header = printHeaderHtml('PLANILLA DE PAGOS', o.code, [`Cliente: ${o.cliente}`]);
   abrirVentanaImpresion(`Planilla de pagos — ${o.code}`, `
     ${header}
-    <div class="box"><h4>Impuestos</h4>
+    <div class="box"><h4>Plata disponible de la obra</h4>
+      <table><tbody>
+        <tr><td>Cobrado</td><td class="num">${fmt(p.cobrado)}</td></tr>
+        ${p.yaPagado.map(x=>`<tr><td>− Ya pagado: ${x.categoria}</td><td class="num">−${fmt(x.monto)}</td></tr>`).join('')}
+        <tr><td><b>Disponible</b></td><td class="num"><b>${fmt(p.disponible)}</b></td></tr>
+      </tbody></table>
+    </div>
+    <div class="box"><h4>Impuestos a pagar</h4>
       <table><tbody>
         <tr><td>IVA</td><td class="num">${fmt(p.iva)}</td></tr>
         ${notaRow('IVA: poner en FIMA para pagar a 60 días')}
@@ -2052,34 +2085,30 @@ function imprimirPlanillaPagos(obraId){
         ${notaRow('Separar esta plata para las compras/facturas ya comprometidas')}
       </tbody></table>
     </div>
-    <div class="box"><h4>Materiales a reponer</h4>
+    <div class="box"><h4>Materiales a reponer (stock usado)</h4>
       <table><tbody>
         ${p.materiales.length ? p.materiales.map(filaMaterial).join('') : '<tr><td colspan="2">Sin materiales de stock consumidos en esta obra</td></tr>'}
         <tr><td><b>Total</b></td><td class="num"><b>${fmt(p.materialesTotal)}</b></td></tr>
         ${notaRow('Conseguir el mejor precio')}
       </tbody></table>
     </div>
-    <div class="box"><h4>Combustible</h4>
+    <div class="box"><h4>Comisiones y ganancia a repartir</h4>
       <table><tbody>
-        <tr><td>Combustible (reponer)</td><td class="num">${fmt(p.combustible)}</td></tr>
-        ${notaRow('Transferir a Edenred')}
-      </tbody></table>
-    </div>
-    <div class="box"><h4>Comisiones</h4>
-      <table><tbody>
-        <tr><td>Vendedor</td><td class="num">${fmt(p.dist.comisionVendedor)}</td></tr>
-        <tr><td>${p.dist.socio1Nombre} (${p.dist.socio1Pct}%)</td><td class="num">${fmt(p.dist.socio1Monto)}</td></tr>
-        <tr><td>${p.dist.socio2Nombre} (${p.dist.socio2Pct}%)</td><td class="num">${fmt(p.dist.socio2Monto)}</td></tr>
-        <tr><td>AQ (resto)</td><td class="num">${fmt(p.dist.aqMonto)}</td></tr>
+        <tr><td>Comisión vendedor</td><td class="num">${fmt(p.dist.comisionVendedor)}</td></tr>
+        <tr><td>Ganancia neta a repartir</td><td class="num">${fmt(p.dist.gananciaNeta)}</td></tr>
+        ${notaRow('Cobrado sin IVA − IIBB − comisión − costos de la obra sin IVA')}
+        <tr><td>${p.dist.socio1Nombre} (${pctTxt(p.dist.socio1Pct)})</td><td class="num">${fmt(p.dist.socio1Monto)}</td></tr>
+        <tr><td>${p.dist.socio2Nombre} (${pctTxt(p.dist.socio2Pct)})</td><td class="num">${fmt(p.dist.socio2Monto)}</td></tr>
+        <tr><td>AQ — resto (${pctTxt(p.dist.aqPct)})</td><td class="num">${fmt(p.dist.aqMonto)}</td></tr>
         ${notaRow('La ganancia de AQ va al fondo FIMA para gastos fijos')}
       </tbody></table>
     </div>
     <div class="totales"><table>
-      <tr><td>Total pagos</td><td class="num">${fmt(p.totalPagos)}</td></tr>
-      <tr><td>Cobrado</td><td class="num">${fmt(p.cobrado)}</td></tr>
+      <tr><td>Disponible</td><td class="num">${fmt(p.disponible)}</td></tr>
+      <tr><td>Total a apartar</td><td class="num">${fmt(p.totalApartar)}</td></tr>
       <tr><td>Diferencia</td><td class="num">${fmt(p.diferencia)}</td></tr>
     </table></div>
-    <div class="box"><div style="font-size:11px;color:#6B7573;font-style:italic;">La diferencia se usará para pagar parte de los jornales.</div></div>`);
+    <div class="box"><div style="font-size:11px;color:#6B7573;font-style:italic;">La diferencia queda para pagar los jornales de la obra.</div></div>`);
 }
 /* ======================= RENDER: OBRA ======================= */
 function renderObraDetail(){
@@ -2221,7 +2250,7 @@ function renderObraDetail(){
         <tr><td>Comisión vendedor${co?' <span class="tag warn">editada</span>':''} <span class="link-btn" style="margin-left:6px;" onclick="openModalComisionObra('${o.id}')">Editar</span></td>${sinPresupuesto
           ? `<td class="num">--</td><td class="num">${fmt(comisionVendedorReal)}</td><td class="num">--</td>`
           : `<td class="num">${fmt(pr.comisionVendedor||0)}</td><td class="num">${fmt(comisionVendedorReal)}</td><td class="num" style="color:${comisionVendedorReal-(pr.comisionVendedor||0)>0?'var(--bad)':'var(--good)'};">${comisionVendedorReal-(pr.comisionVendedor||0)>=0?'+':''}${fmt(comisionVendedorReal-(pr.comisionVendedor||0))}</td>`}</tr>
-        ${diffRow('Ganancia neta a repartir (sin restar comisión)', pr.gananciaNeta||0, gananciaNetaReal)}
+        ${diffRow('Ganancia neta a repartir (sin IVA, IIBB ni comisión)', pr.gananciaNeta||0, gananciaNetaReal)}
         ${diffRow(socio1Nombre, pr.socio1Monto||0, socio1Real)}
         ${diffRow(socio2Nombre, pr.socio2Monto||0, socio2Real)}
         ${diffRow('AQ — empresa (resto)', pr.aqMonto||0, aqReal)}
