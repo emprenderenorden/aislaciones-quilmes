@@ -73,6 +73,7 @@
   .brand-text .l1{font-family:'Montserrat',sans-serif;font-weight:600;font-size:14.5px;line-height:1.15;}
   .brand-text .l2{font-size:11px;color:#9AA5A3;margin-top:1px;}
   nav{display:flex;flex-direction:column;gap:3px;}
+  a.nav-item,a.mas-item{text-decoration:none;}
   .nav-item{display:flex;align-items:center;gap:11px;padding:10px 12px;border-radius:8px;color:#C7CDCB;cursor:pointer;font-size:13.5px;font-weight:500;transition:background .15s ease,color .15s ease;user-select:none;white-space:nowrap;}
   .nav-item svg{width:16px;height:16px;flex-shrink:0;opacity:.85;}
   .nav-item:hover{background:#20282F;color:#fff;}
@@ -409,6 +410,10 @@
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>
       <span class="nav-label">Resumen anual</span>
     </div>
+    <a class="nav-item" href="" data-link="tareas" target="_blank" rel="noopener" title="Tareas (se abre la planilla en Google Sheets)" onclick="closeMobileSidebar&&closeMobileSidebar()">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 5h11M9 12h11M9 19h11"/><path d="M3 5l1.5 1.5L7 4M3 12l1.5 1.5L7 11M3 19l1.5 1.5L7 18"/></svg>
+      <span class="nav-label">Tareas ↗</span>
+    </a>
   </nav>
   <div class="sidebar-foot">Desarrollado por <b>Emprender en Orden®</b></div>
 </aside>
@@ -832,6 +837,7 @@
       <button class="mas-item" onclick="showView('stock')"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 8l-9-5-9 5 9 5 9-5z"/><path d="M3 8v8l9 5 9-5V8M12 13v8"/></svg><span class="mi-n">Stock</span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#9AA3A1" stroke-width="2" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
       <button class="mas-item" onclick="showView('resultados')"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 3h16v18H4z"/><path d="M4 9h16M4 15h16M10 3v18"/></svg><span class="mi-n">Resultados del mes</span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#9AA3A1" stroke-width="2" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
       <button class="mas-item" onclick="showView('anual')"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span class="mi-n">Resumen anual</span><span class="mi-badge nuevo">Nuevo</span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#9AA3A1" stroke-width="2" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
+      <a class="mas-item" href="" data-link="tareas" target="_blank" rel="noopener"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 5h11M9 12h11M9 19h11"/><path d="M3 5l1.5 1.5L7 4M3 12l1.5 1.5L7 11M3 19l1.5 1.5L7 18"/></svg><span class="mi-n">Tareas</span><span class="mi-badge">Google Sheets ↗</span></a>
     </div>
     <div class="mas-lista">
       <button class="mas-item" onclick="openModalConfigEmpresa()"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 21h18M5 21V7l7-4 7 4v14M9 9h1M14 9h1M9 13h1M14 13h1M9 17h1M14 17h1"/></svg><span class="mi-n">Datos de la empresa</span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#9AA3A1" stroke-width="2" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
@@ -1716,6 +1722,10 @@ function subirArchivoDrive(file){
   });
 }
 
+// Planilla de tareas del equipo (Google Sheets, fuera del sistema): el
+// menú solo abre un acceso directo, no lee ni escribe nada ahí.
+const TAREAS_SHEET_URL = 'https://docs.google.com/spreadsheets/d/19y86JRYICW-VvQOflSDGinBImpwnjtvlYcRFvElXJbo/edit';
+document.querySelectorAll('[data-link="tareas"]').forEach(a=>{ a.href = TAREAS_SHEET_URL; });
 const getObra = (id)=> state.obras.find(o=>o.id===id);
 const getProveedor = (id)=> state.proveedores.find(p=>p.id===id);
 // Un pago con "aplicado:false" es un compromiso a fecha futura (ej: cheque

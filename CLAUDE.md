@@ -1571,3 +1571,16 @@ principio de `backend-AppsScript.gs`).
     detalle de sueldo, costo de la obra en $0, cuadro de la obra y
     asistencia del celular (solo el mensual tiene el botón, sin desborde a
     390px). `sync-tests.js` y `funciones-tests.js` siguen pasando.
+- **Nuevo (15/12): acceso a la planilla de Tareas.** Se creó un Google
+  Sheet aparte, "Aislaciones Quilmes — Tareas" (en el Drive del dueño):
+  columnas Tarea, Responsable (lista: Axel, Lauti, Lean, Iara), Detalle,
+  Fecha de finalización (solo fechas; se pinta en rojo si venció y no está
+  finalizada) y Estado (lista: Sin iniciar / En proceso / Finalizado, con
+  colores), con encabezado fijo y filtro. En el sistema, ítem "Tareas ↗"
+  al final del menú lateral y en «Más» (celular) que abre esa planilla en
+  una pestaña nueva (`TAREAS_SHEET_URL`). El sistema no lee ni escribe
+  nada ahí — es solo un acceso directo. Para que el equipo pueda cargar,
+  hay que compartir la planilla (con permiso de edición) con cada uno.
+  Sin backend. Probado en Chromium: link en el menú (computadora) y en
+  «Más» (390px), abre en pestaña nueva sin salir de la app.
+  `sync-tests.js` y `funciones-tests.js` siguen pasando.
