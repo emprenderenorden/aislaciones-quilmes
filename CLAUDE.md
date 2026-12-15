@@ -1548,3 +1548,26 @@ principio de `backend-AppsScript.gs`).
     stock usado, un pago parcial, comisión 5% y $70.000 de jornales da
     Diferencia $70.000; PDF sin errores. `sync-tests.js` y
     `funciones-tests.js` siguen pasando.
+- **Nuevo (15/12): falta justificada en Jornales.** Un cuarto estado de
+  día (`justificada`, "Falta justificada", en ámbar) para enfermedad,
+  trámite, etc.: no trabaja, así que no suma días ni costo a ninguna obra,
+  pero tampoco descuenta (no es "Ausente") y **conserva el presentismo**.
+  Solo para trabajadores **mensuales**: a los que cobran por día no se les
+  ofrece (cobran solo lo que trabajan).
+  - Se marca con el mismo click que el resto: grilla semanal
+    (Trabajado → Ausente → Falta justificada → Sin obra), cuadro de
+    jornales de la obra (Ausente → Falta justificada → libre) y botón
+    "Falta justificada" en la asistencia del día del celular. Al marcarla
+    pide un motivo opcional (`motivo` en el día); en la grilla, Cancelar
+    la saltea y pasa al estado siguiente (`siguienteEstadoDia`).
+  - Columna "Falta justif." en la grilla semanal y "Faltas justif." en el
+    historial mensual; el detalle de sueldo muestra una línea informativa
+    por quincena con la cantidad y los motivos, sin monto. El motivo se ve
+    al pasar el mouse sobre el día.
+  - Sin backend: el día viaja en `diasJSON`.
+  - Probado en Chromium: ciclo de estados (mensual con motivo, Cancelar,
+    por día sin la opción), sin descuento y con presentismo (quincenas
+    500.000 / 550.000 con 2 faltas justificadas), columnas, tooltip,
+    detalle de sueldo, costo de la obra en $0, cuadro de la obra y
+    asistencia del celular (solo el mensual tiene el botón, sin desborde a
+    390px). `sync-tests.js` y `funciones-tests.js` siguen pasando.

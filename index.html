@@ -58,9 +58,9 @@
   .asis-lista{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:10px;}
   .asis-fila{border:1px solid var(--line);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:8px;}
   .asis-nombre{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:13px;} .asis-nombre span{font-size:11.5px;color:var(--muted);}
-  .asis-botones{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;}
+  .asis-botones{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:6px;}
   .asis-btn{min-height:40px;border:1px solid var(--line);border-radius:8px;background:var(--surface);font-family:inherit;font-size:12.5px;font-weight:600;color:var(--ink);cursor:pointer;}
-  .asis-btn.on-good{background:var(--good);border-color:var(--good);color:#fff;} .asis-btn.on-bad{background:var(--bad);border-color:var(--bad);color:#fff;} .asis-btn.on-neutral{background:var(--ink);border-color:var(--ink);color:#fff;}
+  .asis-btn.on-good{background:var(--good);border-color:var(--good);color:#fff;} .asis-btn.on-bad{background:var(--bad);border-color:var(--bad);color:#fff;} .asis-btn.on-neutral{background:var(--ink);border-color:var(--ink);color:#fff;} .asis-btn.on-warn{background:var(--warn);border-color:var(--warn);color:#fff;}
   .asis-obra{position:relative;} .asis-obra .combo-input{width:100%;box-sizing:border-box;border:1px solid var(--line);border-radius:8px;padding:9px 10px;font-size:13px;font-family:inherit;outline:none;background:var(--paper);} .asis-obra .combo-input:focus{border-color:var(--teal);background:var(--surface);}
   .anual-barras{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:8px;height:180px;align-items:end;}
   .anual-mes{display:flex;flex-direction:column;align-items:center;gap:6px;height:100%;} .anual-par{flex:1;width:100%;display:flex;align-items:flex-end;justify-content:center;gap:3px;}
@@ -171,6 +171,7 @@
   .day-box{width:20px;height:20px;border-radius:5px;border:1.5px solid var(--line);cursor:pointer;}
   .day-box.trabajado{background:var(--good);border-color:var(--good);}
   .day-box.ausente{background:var(--bad);border-color:var(--bad);}
+  .day-box.justificada{background:var(--warn);border-color:var(--warn);}
   .day-box.sin_obra{background:var(--muted-2);border-color:var(--muted-2);opacity:.4;}
   .day-box.disabled{background:transparent;border-color:var(--line);opacity:.2;cursor:not-allowed;}
   .day-obra-tag{width:100%;margin-top:4px;font-size:10px;padding:2px 3px;}
@@ -587,7 +588,7 @@
       <span class="link-btn" style="margin-left:6px;" onclick="goToCurrentWeek()">Ir a hoy</span>
     </div>
     <div class="card card-table"><table>
-      <thead><tr><th>Personal</th><th>Puesto</th><th>L</th><th>M</th><th>M</th><th>J</th><th>V</th><th>S</th><th>D</th><th class="num">Trabajados</th><th class="num">Ausentes</th><th class="num">Sin obra</th></tr></thead>
+      <thead><tr><th>Personal</th><th>Puesto</th><th>L</th><th>M</th><th>M</th><th>J</th><th>V</th><th>S</th><th>D</th><th class="num">Trabajados</th><th class="num">Ausentes</th><th class="num" title="Faltas justificadas">Falta justif.</th><th class="num">Sin obra</th></tr></thead>
       <tbody id="jornales-body"></tbody>
     </table></div>
 
@@ -601,7 +602,7 @@
       </div>
     </div>
     <div class="card card-table"><table>
-      <thead><tr><th>Personal</th><th>Puesto</th><th class="num">Sueldo mensual</th><th class="num">Sueldo diario</th><th class="num">Días trabajados</th><th class="num">Días ausentes</th><th class="num">Horas extra</th><th class="num">Viaje</th><th class="num">Bonos</th><th class="num">Adelantos</th><th class="num">1ª quincena (transf.)</th><th class="num">2ª quincena (efvo.)</th><th class="num">Sueldo a cobrar</th><th></th></tr></thead>
+      <thead><tr><th>Personal</th><th>Puesto</th><th class="num">Sueldo mensual</th><th class="num">Sueldo diario</th><th class="num">Días trabajados</th><th class="num">Días ausentes</th><th class="num" title="Faltas justificadas">Faltas justif.</th><th class="num">Horas extra</th><th class="num">Viaje</th><th class="num">Bonos</th><th class="num">Adelantos</th><th class="num">1ª quincena (transf.)</th><th class="num">2ª quincena (efvo.)</th><th class="num">Sueldo a cobrar</th><th></th></tr></thead>
       <tbody id="jornales-historial-body"></tbody>
     </table></div>
   </div>
@@ -2740,8 +2741,26 @@ function weekLabel(startIso){
   return 'Semana del '+fmtD(start)+' al '+fmtD(end)+' · '+start.getFullYear();
 }
 const getTrabajador = (id)=> state.trabajadores.find(t=>t.id===id);
-const DIA_ORDEN = ['sin_obra','trabajado','ausente'];
-const diaEstadoLabel = {trabajado:'Trabajado', sin_obra:'Sin obra asignada', ausente:'Ausente'};
+// "justificada" = falta justificada (enfermedad, trámite…): no trabaja, así
+// que no suma a ninguna obra, pero tampoco descuenta ni hace perder el
+// presentismo. Solo para trabajadores mensuales: a los que cobran por día
+// (en negro) no se les ofrece — no cobran el día que no trabajan.
+const DIA_ORDEN = ['sin_obra','trabajado','ausente','justificada'];
+const diaEstadoLabel = {trabajado:'Trabajado', sin_obra:'Sin obra asignada', ausente:'Ausente', justificada:'Falta justificada'};
+const diaTitulo = (cell)=> diaEstadoLabel[cell.estado] + (cell.estado==='justificada' && cell.motivo ? ' — '+cell.motivo : '');
+// Próximo estado al hacer click en un día. Al llegar a "falta justificada"
+// pide el motivo (opcional); Cancelar la saltea y sigue al próximo estado.
+function siguienteEstadoDia(trabajadorId, estadoActual, orden){
+  const t = getTrabajador(trabajadorId);
+  let lista = orden.filter(e=> e!=='justificada' || !(t && esPorDia(t)));
+  let next = lista[(lista.indexOf(estadoActual)+1) % lista.length];
+  if(next==='justificada'){
+    const motivo = prompt('Falta justificada — motivo (opcional, ej. enfermedad).\nCancelar para pasar a "Sin obra".', '');
+    if(motivo===null) return {estado: lista[(lista.indexOf('justificada')+1) % lista.length]};
+    return {estado:'justificada', motivo: motivo.trim()};
+  }
+  return {estado: next};
+}
 function changeWeek(delta){ viewedWeek = addDays(viewedWeek, delta*7); renderJornales(); }
 function goToCurrentWeek(){ viewedWeek = CURRENT_WEEK; renderJornales(); }
 // Cada día de jornales guarda su propio {estado, obraId} — un trabajador
@@ -2754,9 +2773,9 @@ function ensureJornalRow(trabajadorId, semanaInicio){
 }
 function cycleDia(trabajadorId, semanaInicio, dayIdx){
   const row = ensureJornalRow(trabajadorId, semanaInicio);
-  const cur = DIA_ORDEN.indexOf(row.dias[dayIdx].estado);
-  const next = DIA_ORDEN[(cur+1)%DIA_ORDEN.length];
-  row.dias[dayIdx] = { estado: next, obraId: next==='trabajado' ? row.dias[dayIdx].obraId : null };
+  const sig = siguienteEstadoDia(trabajadorId, row.dias[dayIdx].estado, DIA_ORDEN);
+  row.dias[dayIdx] = { estado: sig.estado, obraId: sig.estado==='trabajado' ? row.dias[dayIdx].obraId : null };
+  if(sig.motivo) row.dias[dayIdx].motivo = sig.motivo;
   marcarEditadoDia(row.id, dayIdx);
   renderAll();
 }
@@ -2774,7 +2793,12 @@ function cycleDiaObra(trabajadorId, semanaInicio, dayIdx, obraId){
   const row = ensureJornalRow(trabajadorId, semanaInicio);
   const cell = row.dias[dayIdx];
   if(cell.estado==='trabajado' && cell.obraId===obraId){ row.dias[dayIdx] = {estado:'ausente', obraId:null}; }
-  else if(cell.estado==='ausente'){ row.dias[dayIdx] = {estado:'sin_obra', obraId:null}; }
+  else if(cell.estado==='ausente' || cell.estado==='justificada'){
+    // ausente → falta justificada → libre (ver siguienteEstadoDia)
+    const sig = siguienteEstadoDia(trabajadorId, cell.estado, ['sin_obra','ausente','justificada']);
+    row.dias[dayIdx] = {estado:sig.estado, obraId:null};
+    if(sig.motivo) row.dias[dayIdx].motivo = sig.motivo;
+  }
   else { row.dias[dayIdx] = {estado:'trabajado', obraId}; }
   marcarEditadoDia(row.id, dayIdx);
   renderAll();
@@ -2789,10 +2813,10 @@ function renderJornales(){
       const obraTag = cell.estado==='trabajado' ? `<select class="cell-input day-obra-tag" onchange="setDiaObra('${t.id}','${viewedWeek}',${i},this.value)">
           <option value="">— Obra —</option>${state.obras.map(o=>`<option value="${o.id}" ${cell.obraId===o.id?'selected':''}>${o.code}</option>`).join('')}
         </select>` : '';
-      return `<td><div class="day-box ${cell.estado}" title="${diaEstadoLabel[cell.estado]}" onclick="cycleDia('${t.id}','${viewedWeek}',${i})"></div>${obraTag}</td>`;
+      return `<td><div class="day-box ${cell.estado}" title="${diaTitulo(cell)}" onclick="cycleDia('${t.id}','${viewedWeek}',${i})"></div>${obraTag}</td>`;
     }).join('');
-    return `<tr><td style="font-weight:600;">${t.nombre}</td><td>${t.puesto}</td>${dayCells}<td class="num">${contarDias(dias,'trabajado')}</td><td class="num">${contarDias(dias,'ausente')}</td><td class="num">${contarDias(dias,'sin_obra')}</td></tr>`;
-  }).join('') : `<tr class="empty-row"><td colspan="12">Todavía no hay personal cargado — usá "+ Agregar trabajador"</td></tr>`;
+    return `<tr><td style="font-weight:600;">${t.nombre}</td><td>${t.puesto}</td>${dayCells}<td class="num">${contarDias(dias,'trabajado')}</td><td class="num">${contarDias(dias,'ausente')}</td><td class="num">${contarDias(dias,'justificada')}</td><td class="num">${contarDias(dias,'sin_obra')}</td></tr>`;
+  }).join('') : `<tr class="empty-row"><td colspan="13">Todavía no hay personal cargado — usá "+ Agregar trabajador"</td></tr>`;
   populateJornalesFiltros();
   renderJornalesHistorial();
   renderAsistenciaDia();
@@ -2810,12 +2834,12 @@ function populateJornalesFiltros(){
 // puntuales (no semanas enteras) cayeron trabajados/ausentes/sin obra —
 // recorre cada semana cargada y ubica la fecha real de cada día.
 function diasDelMes(trabajadorId, mes){
-  const res = {trabajado:0, ausente:0, sin_obra:0};
+  const res = {trabajado:0, ausente:0, justificada:0, sin_obra:0};
   state.jornales.forEach(row=>{
     if(row.trabajadorId!==trabajadorId) return;
     row.dias.forEach((cell,i)=>{
       if(addDays(row.semanaInicio, i).slice(0,7)!==mes) return;
-      res[cell.estado]++;
+      if(cell.estado in res) res[cell.estado]++;
     });
   });
   return res;
@@ -2838,14 +2862,16 @@ function horasExtraDelMes(trabajadorId, mes){
 function quincenaDeFecha(fecha){ return +fecha.slice(8,10)<=15 ? 1 : 2; }
 // Igual que diasDelMes, pero separado por quincena para el desglose de pago.
 function diasDelMesPorQuincena(trabajadorId, mes){
-  const res = { 1:{trabajado:0, ausente:0}, 2:{trabajado:0, ausente:0} };
+  const res = { 1:{trabajado:0, ausente:0, justificada:0, motivos:[]}, 2:{trabajado:0, ausente:0, justificada:0, motivos:[]} };
   state.jornales.forEach(row=>{
     if(row.trabajadorId!==trabajadorId) return;
     row.dias.forEach((cell,i)=>{
       const fecha = addDays(row.semanaInicio, i);
       if(fecha.slice(0,7)!==mes) return;
-      if(cell.estado!=='trabajado' && cell.estado!=='ausente') return;
-      res[quincenaDeFecha(fecha)][cell.estado]++;
+      if(cell.estado!=='trabajado' && cell.estado!=='ausente' && cell.estado!=='justificada') return;
+      const r = res[quincenaDeFecha(fecha)];
+      r[cell.estado]++;
+      if(cell.estado==='justificada' && cell.motivo) r.motivos.push(cell.motivo);
     });
   });
   return res;
@@ -2945,7 +2971,8 @@ function desgloseQuincena(trabajador, mes, q){
   const totalAdelantos = adelantos.reduce((a,p)=>a+p.monto,0);
   const descuentoAdelantos = Math.min(subtotal, totalAdelantos);
   return {
-    porDia, valorDia, base, diasTrabajados: dias.trabajado, ausentes: dias.ausente, valorAusencia, descuentoAusencias,
+    porDia, valorDia, base, diasTrabajados: dias.trabajado, ausentes: dias.ausente,
+    justificadas: dias.justificada, motivosJustificadas: [...new Set(dias.motivos)], valorAusencia, descuentoAusencias,
     topeAusencias: dias.ausente*valorAusencia > base,
     horasExtra: horas, valorHora, montoHorasExtra: horas*valorHora,
     diasViaje, valorViaje, montoViaje: diasViaje*valorViaje,
@@ -2971,6 +2998,7 @@ function desgloseSueldoHtml(t, mes){
     return `<tr class="subtotal-row"><td colspan="2">${nombreQ}</td></tr>
       ${d.porDia ? fila(`Días trabajados (${d.diasTrabajados} × ${fmt(d.valorDia)})`, d.base) : fila('Sueldo de la quincena (mitad del mensual)', d.base)}
       ${d.porDia ? '' : fila(`Días ausentes (${d.ausentes} × ${fmt(d.valorAusencia)})${d.topeAusencias?' — tope: la quincena no baja de $0':''}`, d.descuentoAusencias, '− ')}
+      ${!d.porDia && d.justificadas ? `<tr><td colspan="2" style="color:#6B7573;font-size:12px;">Faltas justificadas: ${d.justificadas}${d.motivosJustificadas.length?' ('+d.motivosJustificadas.join(', ')+')':''} — no descuentan ni afectan el presentismo</td></tr>` : ''}
       ${fila(`Horas extra (${d.horasExtra} h × ${fmt(d.valorHora)})`, d.montoHorasExtra, '+ ')}
       ${fila(`Días de viaje (${d.diasViaje} × ${fmt(d.valorViaje)})`, d.montoViaje, '+ ')}
       ${d.presentismoAplica ? fila(d.presentismo ? 'Presentismo del mes' : `Presentismo del mes — no corresponde (${d.ausentesMes} ausencia${d.ausentesMes===1?'':'s'} en el mes)`, d.presentismo, '+ ') : ''}
@@ -3122,20 +3150,20 @@ function renderJornalesHistorial(){
   ids.sort((a,b)=> getTrabajador(a).nombre.localeCompare(getTrabajador(b).nombre));
 
   const body = document.getElementById('jornales-historial-body');
-  if(!ids.length){ body.innerHTML = `<tr class="empty-row"><td colspan="14">No hay personal cargado</td></tr>`; return; }
-  let granT=0, granA=0, granV=0, granB=0, granAd=0, granQ1=0, granQ2=0;
+  if(!ids.length){ body.innerHTML = `<tr class="empty-row"><td colspan="15">No hay personal cargado</td></tr>`; return; }
+  let granT=0, granA=0, granJ=0, granV=0, granB=0, granAd=0, granQ1=0, granQ2=0;
   body.innerHTML = ids.map(id=>{
     const t = getTrabajador(id);
-    const {trabajado, ausente} = diasDelMes(id, mes);
+    const {trabajado, ausente, justificada} = diasDelMes(id, mes);
     const diario = sueldoDiarioTrabajador(t, mes);
     const horasExtra = horasExtraDelMes(id, mes);
     const viaje = viajeExtraDelMes(id, mes);
     const {q1, q2} = sueldoPorQuincena(t, mes);
     const adelantos = adelantosDeQuincena(id, mes, 1).concat(adelantosDeQuincena(id, mes, 2)).reduce((a,p)=>a+p.monto,0);
     const bonos = bonosDeQuincena(id, mes, 1).concat(bonosDeQuincena(id, mes, 2)).reduce((a,b)=>a+(Number(b.monto)||0),0);
-    granT+=trabajado; granA+=ausente; granV+=viaje; granB+=bonos; granAd+=adelantos; granQ1+=q1; granQ2+=q2;
-    return `<tr><td style="font-weight:600;">${t.nombre}</td><td>${t.puesto}</td><td class="num">${esPorDia(t)?'<span style="color:var(--muted);">Por día</span>':fmt(t.sueldoMensual||0)}</td><td class="num">${fmt(diario)}</td><td class="num">${trabajado}</td><td class="num">${esPorDia(t)?'—':ausente}</td><td class="num">${horasExtra}</td><td class="num">${fmt(viaje)}</td><td class="num">${fmt(bonos)}</td><td class="num">${adelantos?'− '+fmt(adelantos):fmt(0)}</td><td class="num">${fmt(q1)}</td><td class="num">${fmt(q2)}</td><td class="num">${fmt(q1+q2)}</td><td><span class="link-btn" onclick="openModalDetalleSueldo('${id}','${mes}')">Detalle</span> · <span class="link-btn" onclick="openModalObrasTrabajador('${id}','${mes}')">Ver obras</span> · <span class="link-btn" onclick="openModalTrabajador('${id}')">Editar</span></td></tr>`;
-  }).join('') + `<tr class="subtotal-row"><td colspan="4">Total general</td><td class="num">${granT}</td><td class="num">${granA}</td><td></td><td class="num">${fmt(granV)}</td><td class="num">${fmt(granB)}</td><td class="num">${granAd?'− '+fmt(granAd):fmt(0)}</td><td class="num">${fmt(granQ1)}</td><td class="num">${fmt(granQ2)}</td><td class="num">${fmt(granQ1+granQ2)}</td><td></td></tr>`;
+    granT+=trabajado; granA+=ausente; granJ+=(esPorDia(t)?0:justificada); granV+=viaje; granB+=bonos; granAd+=adelantos; granQ1+=q1; granQ2+=q2;
+    return `<tr><td style="font-weight:600;">${t.nombre}</td><td>${t.puesto}</td><td class="num">${esPorDia(t)?'<span style="color:var(--muted);">Por día</span>':fmt(t.sueldoMensual||0)}</td><td class="num">${fmt(diario)}</td><td class="num">${trabajado}</td><td class="num">${esPorDia(t)?'—':ausente}</td><td class="num">${esPorDia(t)?'—':justificada}</td><td class="num">${horasExtra}</td><td class="num">${fmt(viaje)}</td><td class="num">${fmt(bonos)}</td><td class="num">${adelantos?'− '+fmt(adelantos):fmt(0)}</td><td class="num">${fmt(q1)}</td><td class="num">${fmt(q2)}</td><td class="num">${fmt(q1+q2)}</td><td><span class="link-btn" onclick="openModalDetalleSueldo('${id}','${mes}')">Detalle</span> · <span class="link-btn" onclick="openModalObrasTrabajador('${id}','${mes}')">Ver obras</span> · <span class="link-btn" onclick="openModalTrabajador('${id}')">Editar</span></td></tr>`;
+  }).join('') + `<tr class="subtotal-row"><td colspan="4">Total general</td><td class="num">${granT}</td><td class="num">${granA}</td><td class="num">${granJ}</td><td></td><td class="num">${fmt(granV)}</td><td class="num">${fmt(granB)}</td><td class="num">${granAd?'− '+fmt(granAd):fmt(0)}</td><td class="num">${fmt(granQ1)}</td><td class="num">${fmt(granQ2)}</td><td class="num">${fmt(granQ1+granQ2)}</td><td></td></tr>`;
 }
 function diasPorObra(trabajadorId, mes){
   const porObra = {};
@@ -3376,9 +3404,9 @@ function renderObraJornalesCard(o){
       const fecha = addDays(viewedWeek, i);
       const habilitado = fecha>=o.fechaInicio;
       const enEstaObra = cell.estado==='trabajado' && cell.obraId===o.id;
-      const cls = !habilitado ? 'disabled' : (enEstaObra?'trabajado':(cell.estado==='ausente'?'ausente':'sin_obra'));
+      const cls = !habilitado ? 'disabled' : (enEstaObra?'trabajado':(cell.estado==='ausente'||cell.estado==='justificada'?cell.estado:'sin_obra'));
       const click = habilitado ? `onclick="cycleDiaObra('${tid}','${viewedWeek}',${i},'${o.id}')"` : '';
-      const titulo = habilitado ? fmtFecha(fecha) : `${fmtFecha(fecha)} — la obra todavía no había iniciado`;
+      const titulo = habilitado ? fmtFecha(fecha)+(cell.estado==='justificada'?' — '+diaTitulo(cell):'') : `${fmtFecha(fecha)} — la obra todavía no había iniciado`;
       return `<td><div class="day-box ${cls}" title="${titulo}" ${click}></div></td>`;
     }).join('');
     const trabajados = row.dias.filter(c=>c.estado==='trabajado'&&c.obraId===o.id).length;
@@ -5845,8 +5873,15 @@ function ultimaObraTrabajada(trabajadorId, fecha){
 }
 function setAsistencia(trabajadorId, fecha, estado){
   const {lunes, idx, cell} = diaJornal(trabajadorId, fecha);
+  let motivo = '';
+  if(estado==='justificada'){
+    const m = prompt('Falta justificada — motivo (opcional, ej. enfermedad):', cell.estado==='justificada' ? (cell.motivo||'') : '');
+    if(m===null) return;
+    motivo = m.trim();
+  }
   const row = ensureJornalRow(trabajadorId, lunes);
   row.dias[idx] = {estado, obraId: estado==='trabajado' ? (cell.obraId || ultimaObraTrabajada(trabajadorId, fecha)) : null};
+  if(motivo) row.dias[idx].motivo = motivo;
   marcarEditadoDia(row.id, idx);
   renderAll();
 }
@@ -5883,8 +5918,8 @@ function renderAsistenciaDia(){
       const obraCombo = cell.estado==='trabajado'
         ? `<div class="asis-obra">${comboHTML('asis-obra-'+t.id, opcionesObras(), cell.obraId, {placeholder:'Obra (tipeá)…', onchange:(v)=>setAsistenciaObra(t.id, asisFecha, v)})}</div>` : '';
       return `<div class="asis-fila">
-        <div class="asis-nombre"><b>${t.nombre}</b><span>${esPorDia(t)?'Por día':'Mensual'}${cell.estado==='trabajado'&&!cell.obraId?' · <span style="color:var(--warn);font-weight:600;">falta la obra</span>':''}</span></div>
-        <div class="asis-botones">${boton(t,'trabajado','Trabajó','on-good')}${boton(t,'ausente','Ausente','on-bad')}${boton(t,'sin_obra','Sin obra','on-neutral')}</div>
+        <div class="asis-nombre"><b>${t.nombre}</b><span>${esPorDia(t)?'Por día':'Mensual'}${cell.estado==='justificada'&&cell.motivo?' · '+cell.motivo:''}${cell.estado==='trabajado'&&!cell.obraId?' · <span style="color:var(--warn);font-weight:600;">falta la obra</span>':''}</span></div>
+        <div class="asis-botones">${boton(t,'trabajado','Trabajó','on-good')}${boton(t,'ausente','Ausente','on-bad')}${esPorDia(t)?'':boton(t,'justificada','Falta justificada','on-warn')}${boton(t,'sin_obra','Sin obra','on-neutral')}</div>
         ${obraCombo}
       </div>`;
     }).join('')}</div>` : `<div class="hint" style="padding:8px 0;">Todavía no hay personal cargado.</div>`}`;
