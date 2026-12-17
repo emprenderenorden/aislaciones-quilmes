@@ -541,7 +541,7 @@
         <div class="field"><label>Beneficio (% sobre costos)</label><input id="pb-benef" class="cell-input mono-in" type="number" step="1" value="108" oninput="recomputeBuildTotals()"></div>
         <div class="field"><label>Provincia (IIBB)</label>
           <select id="pb-provincia" class="cell-input" onchange="recomputeBuildTotals()">
-            <option value="0.04">Córdoba (4%)</option><option value="0.05">Buenos Aires (5%)</option><option value="0.03">CABA (3%)</option>
+            <option value="0.03" selected>Buenos Aires (3%)</option><option value="0.04">Córdoba (4%)</option><option value="0.03">CABA (3%)</option>
             <option value="0.035">Santa Fe (3.5%)</option><option value="0.04">Mendoza (4%)</option><option value="0.03">Santa Cruz (3%)</option><option value="0.025">Neuquén (2.5%)</option>
           </select>
         </div>
@@ -1463,6 +1463,7 @@ function mergeObraTrasConflicto(obraLocal, obraServidor){
   // servidor (aunque fuera una copia vieja y otra persona la hubiera
   // cambiado o sacado). Ahora solo gana lo local si se editó acá.
   merged.comisionOverride = campo('comisionOverride');
+  merged.impuestosReal = campo('impuestosReal');
   const facturado = editadosLocalmente.camposObra.has(obraLocal.id+'|ingresosFacturado') ? obraLocal.ingresos.facturado : obraServidor.ingresos.facturado;
   merged.ingresos = { facturado, cobrado: merged.ingresosList.reduce((a,i)=>a+i.monto,0) };
   return merged;
@@ -1838,7 +1839,7 @@ function showObraSubview(which){
 // el costo real solo, sin barra ni color de alerta.
 function desvioCostosHtml(o){
   if(obraSinPresupuesto(o)) return `<span class="hint">Sin presupuesto — ${fmt(obraRealTotal(o))} gastado</span>`;
-  const pres=obraPresTotal(o), real=obraRealTotal(o);
+  const pres=obraPresTotal(o), real=obraRealSinIvaTotal(o);
   const pct = pres>0? Math.round(real/pres*100) : (real>0?100:0);
   const fillClass = pct>105?'bad':(pct>=90?'warn':'good');
   return `<div class="layerbar-wrap"><div class="layerbar"><div class="fill ${fillClass}" style="width:${Math.min(pct,100)}%;"></div></div><div class="layerbar-labels"><span>${pct}%</span></div></div>`;
@@ -1892,7 +1893,7 @@ function renderObraLista(){
   });
   document.getElementById('obra-lista-body').innerHTML = rows.length ? rows.map(o=>{
     const sinPres = obraSinPresupuesto(o);
-    const pres=obraPresTotal(o), real=obraRealTotal(o);
+    const pres=obraPresTotal(o), real=obraRealSinIvaTotal(o);
     const pct = pres>0? Math.round(real/pres*100) : (real>0?100:0);
     const fillClass = sinPres ? 'info' : (pct>105?'bad':(pct>=90?'warn':'good'));
     return `<tr style="cursor:pointer;" onclick="goToObra('${o.id}')">
@@ -1915,12 +1916,12 @@ function renderDashboard(){
   document.getElementById('kpi-row').innerHTML = `
     <div class="card kpi"><div class="kpi-label">Liquidez disponible</div><div class="kpi-value">${fmtRedondo(liquidezTotal())}</div><div class="kpi-note">Caja + saldos FIMA</div></div>
     <div class="card kpi"><div class="kpi-label">Ganancia real acumulada</div><div class="kpi-value">${fmtRedondo(gananciaReal)}</div><div class="kpi-note">Proyectada ${fmt(gananciaProy)}</div></div>
-    <div class="card kpi"><div class="kpi-label">Obras activas</div><div class="kpi-value">${state.obras.filter(o=>o.estado==='en curso').length}</div><div class="kpi-note">${state.obras.filter(o=>!obraSinPresupuesto(o) && obraRealTotal(o)>obraPresTotal(o)).length} por encima del presupuesto</div></div>
+    <div class="card kpi"><div class="kpi-label">Obras activas</div><div class="kpi-value">${state.obras.filter(o=>o.estado==='en curso').length}</div><div class="kpi-note">${state.obras.filter(o=>!obraSinPresupuesto(o) && obraRealSinIvaTotal(o)>obraPresTotal(o)).length} por encima del presupuesto</div></div>
     <div class="card kpi"><div class="kpi-label">Pagos pendientes <span class="tag warn">${pendientes.length}</span></div><div class="kpi-value">${fmtRedondo(pendientesTotal)}</div><div class="kpi-note">${pendientes[0]? (pendientes[0].fechaPago?fmtFecha(pendientes[0].fechaPago):'sin fecha asignada') : 'Sin pendientes'}</div></div>
   `;
   document.getElementById('obras-dashboard-body').innerHTML = state.obras.map(o=>{
     const sinPres = obraSinPresupuesto(o);
-    const pres = obraPresTotal(o), real = obraRealTotal(o);
+    const pres = obraPresTotal(o), real = obraRealSinIvaTotal(o);
     const pct = pres>0? Math.round(real/pres*100) : (real>0?100:0);
     const fillClass = sinPres ? 'info' : (pct>105?'bad':(pct>=90?'warn':'good'));
     return `<tr><td><span class="obra-code">${o.code}</span></td><td>${o.encargado}</td>
@@ -2067,13 +2068,15 @@ function obraCuadroIva(o){
 // están en el costo real pero no generan un gasto propio de la obra.
 // Se usa tanto para mostrarla en pantalla como para el PDF.
 function obraPlanillaPagos(o){
-  const dist = obraDistribucionGanancia(o);
-  // IVA de la obra: débito (de sus cobros) menos crédito (de sus gastos
-  // con IVA) — mismo criterio que el Reporte de IVA general (ver
-  // allIngresosCobrados/pagoIvaMonto), pero acumulado de toda la obra.
-  const ivaDebito = (o.ingresosList||[]).reduce((a,i)=>a + (i.monto - i.monto/1.21), 0);
-  const iva = ivaDebito - dist.ivaCredito;
-  const iibb = dist.iibb;
+  // IVA e IIBB a pagar: los saldos del cuadro de IVA de la obra (ya
+  // descontadas las retenciones de los cobros y las percepciones de las
+  // compras). Si dan a favor, no hay nada que apartar.
+  const cuadro = obraCuadroIva(o);
+  const dist = cuadro.er;
+  const iva = Math.max(0, cuadro.saldoIva);
+  const iibb = Math.max(0, cuadro.saldoIibb);
+  const debCred = dist.debCred;
+  const retGanancias = cuadro.retGanancias;
   // Materiales a reponer: lo que se usó de stock para esta obra (hay que
   // volver a comprarlo).
   const porMaterial = {};
@@ -2110,11 +2113,13 @@ function obraPlanillaPagos(o){
   });
   const pendientesTotal = pendientes.reduce((a,p)=>a+p.monto,0);
   const cobrado = o.ingresos.cobrado;
-  const disponible = cobrado - yaPagadoTotal;
+  // El impuesto a los débitos y créditos lo descuenta el banco solo: es
+  // plata que ya no está disponible.
+  const disponible = cobrado - yaPagadoTotal - debCred;
   const comisionesTotal = dist.comisionVendedor + dist.gananciaNeta;
   const totalApartar = iva + iibb + pendientesTotal + materialesTotal + comisionesTotal;
   const diferencia = disponible - totalApartar;
-  return { iva, iibb, materiales, materialesTotal, dist, comisionesTotal, yaPagado, yaPagadoTotal, pendientes, pendientesTotal, cobrado, disponible, totalApartar, diferencia };
+  return { iva, iibb, debCred, retGanancias, cuadro, materiales, materialesTotal, dist, comisionesTotal, yaPagado, yaPagadoTotal, pendientes, pendientesTotal, cobrado, disponible, totalApartar, diferencia };
 }
 function renderObraPlanillaPagosCard(o){
   const p = obraPlanillaPagos(o);
@@ -2131,12 +2136,13 @@ function renderObraPlanillaPagosCard(o){
         ${seccionRow('Plata disponible de la obra')}
         <tr><td>Cobrado</td><td class="num">${fmt(p.cobrado)}</td></tr>
         ${p.yaPagado.map(x=>`<tr><td>− Ya pagado: ${x.categoria}</td><td class="num">−${fmt(x.monto)}</td></tr>`).join('')}
+        ${p.debCred>=MEDIO_CENTAVO?`<tr><td>− Imp. débitos y créditos (lo descuenta el banco)</td><td class="num">−${fmt(p.debCred)}</td></tr>`:''}
         <tr class="subtotal-row"><td>Disponible</td><td class="num">${fmt(p.disponible)}</td></tr>
         ${seccionRow('Impuestos a pagar')}
         <tr><td>IVA</td><td class="num">${fmt(p.iva)}</td></tr>
-        ${notaRow('IVA: poner en FIMA para pagar a 60 días')}
+        ${notaRow(p.cuadro.saldoIva<-MEDIO_CENTAVO?`IVA a favor: ${fmt(-p.cuadro.saldoIva)} — no hay que apartar nada`:'IVA: poner en FIMA para pagar a 60 días (ya descontadas retenciones y percepciones — ver cuadro de IVA)')}
         <tr><td>IIBB</td><td class="num">${fmt(p.iibb)}</td></tr>
-        ${notaRow('Consultar Ingresos Brutos')}
+        ${notaRow(p.cuadro.saldoIibb<-MEDIO_CENTAVO?`IIBB a favor: ${fmt(-p.cuadro.saldoIibb)}`:'Consultar Ingresos Brutos (ya descontadas retenciones y percepciones de IIBB)')}
         ${seccionRow('Pagos pendientes / programados')}
         ${p.pendientes.length ? p.pendientes.map(filaPendiente).join('') : '<tr class="empty-row"><td colspan="2">Sin pagos pendientes ni programados en esta obra</td></tr>'}
         <tr><td>Total</td><td class="num">${fmt(p.pendientesTotal)}</td></tr>
@@ -2148,7 +2154,7 @@ function renderObraPlanillaPagosCard(o){
         ${seccionRow('Comisiones y ganancia a repartir')}
         <tr><td>Comisión vendedor</td><td class="num">${fmt(p.dist.comisionVendedor)}</td></tr>
         <tr><td>Ganancia neta a repartir</td><td class="num">${fmt(p.dist.gananciaNeta)}</td></tr>
-        ${notaRow('Cobrado sin IVA − IIBB − comisión − costos de la obra sin IVA')}
+        ${notaRow('Ventas sin IVA − costos sin IVA − IIBB − imp. débitos y créditos − comisión')}
         <tr><td>${p.dist.socio1Nombre} (${pctTxt(p.dist.socio1Pct)})</td><td class="num">${fmt(p.dist.socio1Monto)}</td></tr>
         <tr><td>${p.dist.socio2Nombre} (${pctTxt(p.dist.socio2Pct)})</td><td class="num">${fmt(p.dist.socio2Monto)}</td></tr>
         <tr><td>AQ — resto (${pctTxt(p.dist.aqPct)})</td><td class="num">${fmt(p.dist.aqMonto)}</td></tr>
@@ -2158,6 +2164,7 @@ function renderObraPlanillaPagosCard(o){
         <tr><td>Total a apartar</td><td class="num">${fmt(p.totalApartar)}</td></tr>
         <tr class="subtotal-row"><td>Diferencia</td><td class="num" style="color:${p.diferencia>=-MEDIO_CENTAVO?'var(--good)':'var(--bad)'};">${fmt(p.diferencia)}</td></tr>
         ${notaRow('La diferencia queda para pagar los jornales de la obra')}
+        ${p.retGanancias>=MEDIO_CENTAVO?notaRow(`Retenciones de Ganancias sufridas: ${fmt(p.retGanancias)} — quedan a cuenta del impuesto a las ganancias de la empresa (no entraron al banco)`):''}
       </tbody>
     </table></div>`;
 }
@@ -2175,6 +2182,7 @@ function imprimirPlanillaPagos(obraId){
       <table><tbody>
         <tr><td>Cobrado</td><td class="num">${fmt(p.cobrado)}</td></tr>
         ${p.yaPagado.map(x=>`<tr><td>− Ya pagado: ${x.categoria}</td><td class="num">−${fmt(x.monto)}</td></tr>`).join('')}
+        ${p.debCred>=MEDIO_CENTAVO?`<tr><td>− Imp. débitos y créditos (lo descuenta el banco)</td><td class="num">−${fmt(p.debCred)}</td></tr>`:''}
         <tr><td><b>Disponible</b></td><td class="num"><b>${fmt(p.disponible)}</b></td></tr>
       </tbody></table>
     </div>
@@ -2204,7 +2212,7 @@ function imprimirPlanillaPagos(obraId){
       <table><tbody>
         <tr><td>Comisión vendedor</td><td class="num">${fmt(p.dist.comisionVendedor)}</td></tr>
         <tr><td>Ganancia neta a repartir</td><td class="num">${fmt(p.dist.gananciaNeta)}</td></tr>
-        ${notaRow('Cobrado sin IVA − IIBB − comisión − costos de la obra sin IVA')}
+        ${notaRow('Ventas sin IVA − costos sin IVA − IIBB − imp. débitos y créditos − comisión')}
         <tr><td>${p.dist.socio1Nombre} (${pctTxt(p.dist.socio1Pct)})</td><td class="num">${fmt(p.dist.socio1Monto)}</td></tr>
         <tr><td>${p.dist.socio2Nombre} (${pctTxt(p.dist.socio2Pct)})</td><td class="num">${fmt(p.dist.socio2Monto)}</td></tr>
         <tr><td>AQ — resto (${pctTxt(p.dist.aqPct)})</td><td class="num">${fmt(p.dist.aqMonto)}</td></tr>
@@ -2216,7 +2224,7 @@ function imprimirPlanillaPagos(obraId){
       <tr><td>Total a apartar</td><td class="num">${fmt(p.totalApartar)}</td></tr>
       <tr><td>Diferencia</td><td class="num">${fmt(p.diferencia)}</td></tr>
     </table></div>
-    <div class="box"><div style="font-size:11px;color:#6B7573;font-style:italic;">La diferencia queda para pagar los jornales de la obra.</div></div>`);
+    <div class="box"><div style="font-size:11px;color:#6B7573;font-style:italic;">La diferencia queda para pagar los jornales de la obra.${p.retGanancias>=MEDIO_CENTAVO?` Retenciones de Ganancias sufridas: ${fmt(p.retGanancias)} (a cuenta del impuesto a las ganancias de la empresa).`:''}</div></div>`);
 }
 /* ======================= RENDER: OBRA ======================= */
 function renderObraDetail(){
@@ -2245,49 +2253,39 @@ function renderObraDetail(){
       <div class="layerbar-wrap"><div class="layerbar"><div class="fill ${fillClass}" style="width:${Math.min(pct,100)}%;"></div></div><div class="layerbar-labels"><span>${pct}%</span><span>${fmt(real)} / ${fmt(pres)}</span></div></div></div>`;
   };
   const cats = [['materiaPrima','M'],['manoObra','MO'],['estadia','E']];
-  const pagosObra = state.pagos.filter(p=>p.obraId===o.id);
-  const combustibleRealDirecto = pagosObra.filter(p=>p.categoria==='combustible').reduce((a,p)=>a+p.monto,0);
-  const telepaseReal = pagosObra.filter(p=>p.categoria==='telepase').reduce((a,p)=>a+p.monto,0);
+  // Todo SIN IVA (y sin percepciones), igual que el presupuesto.
+  const er = obraEstadoResultados(o);
+  const pagosObra = pagosDeObra(o);
+  const sinIva = (p)=> p.monto - pagoIvaMonto(p) - pagoPercepciones(p);
+  const combustibleRealDirecto = pagosObra.filter(p=>p.categoria==='combustible').reduce((a,p)=>a+sinIva(p),0);
+  const telepaseReal = pagosObra.filter(p=>p.categoria==='telepase').reduce((a,p)=>a+sinIva(p),0);
   // Gastos viejos (importados de Excel, antes de dividir Logística) quedaron con
   // categoria "logistica" a secas: no desaparecen, se suman a Combustible para
   // no perder plata de vista en las cards.
-  const logisticaSinDividir = Math.max(0, o.real.logistica - combustibleRealDirecto - telepaseReal);
+  const logisticaSinDividir = Math.max(0, er.costos.logistica - combustibleRealDirecto - telepaseReal);
   const combustibleReal = combustibleRealDirecto + logisticaSinDividir;
   const logItems = (o.presupuestoDetalle && o.presupuestoDetalle.logItems) || [];
   const combustiblePres = logItems.filter(i=>/combustible|nafta|gasoil|gnc/i.test(i.detalle||'')).reduce((a,i)=>a+i.cantidad*i.unitario,0);
   const telepasePres = logItems.filter(i=>!/combustible|nafta|gasoil|gnc/i.test(i.detalle||'')).reduce((a,i)=>a+i.cantidad*i.unitario,0);
-  const catCards = cats.map(([key,icon])=>catCardHTML(catLabel[key], icon, o.presupuesto[key], key==='manoObra' ? obraManoObraReal(o) : o.real[key])).join('')
+  const catCards = cats.map(([key,icon])=>catCardHTML(catLabel[key], icon, o.presupuesto[key], er.costos[key])).join('')
     + catCardHTML('Combustible', 'C', combustiblePres, combustibleReal)
     + catCardHTML('Telepase', 'T', telepasePres, telepaseReal)
     + `<div class="card cat-card"><div class="cat-name"><div class="cat-icon">+</div>Otros no previstos</div>
-      <div class="layerbar-wrap"><div class="layerbar"><div class="fill ${o.real.otros>0?'bad':'good'}" style="width:${o.real.otros>0?100:0}%;"></div></div><div class="layerbar-labels"><span>sin presupuesto</span><span>${fmt(o.real.otros)}</span></div></div></div>`;
+      <div class="layerbar-wrap"><div class="layerbar"><div class="fill ${er.costos.otros>0?'bad':'good'}" style="width:${er.costos.otros>0?100:0}%;"></div></div><div class="layerbar-labels"><span>sin presupuesto</span><span>${fmt(er.costos.otros)}</span></div></div></div>`;
 
-  const cobradoPct = o.ingresos.facturado>0? Math.round(o.ingresos.cobrado/o.ingresos.facturado*100):0;
-  const realTotal = obraRealTotal(o);
-  const resultReal = o.ingresos.cobrado - realTotal;
-  const resultProy = (o.presupuestoResumen.beneficio||0) - (o.presupuestoResumen.descuento||0);
-
+  // Cobrado incluye las retenciones (también cancelan la factura).
+  const cobradoPct = o.ingresos.facturado>0? Math.round(er.cancelado/o.ingresos.facturado*100):0;
+  const resultReal = er.gananciaNeta;
   const pd = o.presupuestoDetalle || {};
-  const co = o.comisionOverride;
-  const dist = obraDistribucionGanancia(o);
-  const comisionVendedorReal = dist.comisionVendedor, gananciaNetaReal = dist.gananciaNeta;
-  const socio1Nombre = dist.socio1Nombre, socio2Nombre = dist.socio2Nombre;
-  const socio1Real = dist.socio1Monto, socio2Real = dist.socio2Monto, aqReal = dist.aqMonto;
-  const pr = o.presupuestoResumen;
   const cotizacion = pd.cotizacion || 0;
   const usdTag = (n)=> cotizacion>0 ? ` <span style="color:var(--muted);font-size:11.5px;">(${fmtUsd(n/cotizacion)})</span>` : '';
-  // Sin presupuesto no hay contra qué comparar — "Presupuestado" y
-  // "Diferencia" quedan en "--", solo se muestra el valor real.
-  const diffRow = (label,pres,real)=> sinPresupuesto
-    ? `<tr><td>${label}</td><td class="num">--</td><td class="num">${fmt(real)}</td><td class="num">--</td></tr>`
-    : `<tr><td>${label}</td><td class="num">${fmt(pres)}</td><td class="num">${fmt(real)}</td><td class="num" style="color:${real-pres>0?'var(--bad)':'var(--good)'};">${real-pres>=0?'+':''}${fmt(real-pres)}</td></tr>`;
 
   document.getElementById('obra-detail-content').innerHTML = `
     <div class="card" style="margin-bottom:16px;padding:16px 18px;font-family:'Montserrat',sans-serif;background:${resultReal>=0?'var(--good-soft)':'var(--bad-soft)'};">
       <div style="font-size:11.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;margin-bottom:6px;">Resultado parcial de obra</div>
       <div style="display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:8px;">
         <div style="font-size:24px;font-weight:700;color:${resultReal>=0?'var(--good)':'var(--bad)'};">${fmt(resultReal)}</div>
-        <div style="font-size:12.5px;color:var(--muted);">Cobrado ${fmt(o.ingresos.cobrado)} − Costos reales ${fmt(realTotal)}</div>
+        <div style="font-size:12.5px;color:var(--muted);">Ganancia neta sin IVA: ventas ${fmt(er.ventas)} − costos ${fmt(er.costosTotal)} − IIBB, débitos/créditos y comisión</div>
       </div>
     </div>
 
@@ -2330,11 +2328,11 @@ function renderObraDetail(){
     <div class="card cat-card">
       ${sinPresupuesto
         ? `<div class="layerbar-wrap"><div class="layerbar-labels"><span>Sin presupuesto</span><span>Cobrado: ${fmt(o.ingresos.cobrado)}</span></div></div>`
-        : `<div class="layerbar-wrap"><div class="layerbar"><div class="fill good" style="width:${o.sinCobrosPendientes?100:Math.min(cobradoPct,100)}%;"></div></div><div class="layerbar-labels"><span>${o.sinCobrosPendientes?'100% cobrado (marcado sin pendientes)':cobradoPct+'% cobrado'}</span><span>${fmt(o.ingresos.cobrado)} / ${fmt(o.ingresos.facturado)}</span></div></div>`}
+        : `<div class="layerbar-wrap"><div class="layerbar"><div class="fill good" style="width:${o.sinCobrosPendientes?100:Math.min(cobradoPct,100)}%;"></div></div><div class="layerbar-labels"><span>${o.sinCobrosPendientes?'100% cobrado (marcado sin pendientes)':cobradoPct+'% cobrado'}</span><span>${fmt(er.cancelado)} / ${fmt(o.ingresos.facturado)}</span></div></div>`}
     </div>
     <div class="card card-table" style="margin-top:10px;"><table>
-      <thead><tr><th>Fecha</th><th>Medio de pago</th><th>Nº factura</th><th>Nº cobranza</th><th class="num">Monto</th><th></th></tr></thead>
-      <tbody>${(o.ingresosList&&o.ingresosList.length) ? o.ingresosList.map(i=>`<tr><td class="mono">${fmtFecha(i.fecha)}</td><td>${i.medioPago}</td><td>${i.numeroFactura||'—'}</td><td>${i.numeroCobranza||'—'}</td><td class="num">${fmt(i.monto)}</td><td><span class="link-btn" onclick="openModalIngreso('${o.id}','${i.id}')">Editar</span></td></tr>`).join('') : `<tr class="empty-row"><td colspan="6">Sin cobros registrados</td></tr>`}</tbody>
+      <thead><tr><th>Fecha</th><th>Medio de pago</th><th>Nº factura</th><th>Nº cobranza</th><th class="num">Entró</th><th class="num">Retenciones</th><th class="num">Total cancelado</th><th></th></tr></thead>
+      <tbody>${(o.ingresosList&&o.ingresosList.length) ? o.ingresosList.map(i=>`<tr><td class="mono">${fmtFecha(i.fecha)}</td><td>${i.medioPago}</td><td>${i.numeroFactura||'—'}</td><td>${i.numeroCobranza||'—'}</td><td class="num">${fmt(i.monto)}</td><td class="num" title="${RETENCIONES_COBRO.filter(([k])=>cobroRet(i,k)).map(([k,l])=>l+': '+fmt(cobroRet(i,k))).join(' · ')}">${cobroRetTotal(i)?fmt(cobroRetTotal(i)):'—'}</td><td class="num">${fmt(cobroCancelado(i))}</td><td><span class="link-btn" onclick="openModalIngreso('${o.id}','${i.id}')">Editar</span></td></tr>`).join('') : `<tr class="empty-row"><td colspan="8">Sin cobros registrados</td></tr>`}</tbody>
     </table></div>
 
     <div class="section-title"><h2>Documentos</h2><div class="st-actions"><button class="btn btn-ghost btn-sm" onclick="openModalDocumentoObra('${o.id}')">+ Agregar documento</button></div></div>
@@ -2343,30 +2341,127 @@ function renderObraDetail(){
       <tbody>${obraDocumentosRows(o.id)}</tbody>
     </table></div>
 
-    <div class="section-title"><h2>Presupuestado vs. real — detalle</h2><span class="hint">${sinPresupuesto?'Sin presupuesto cargado — solo se muestran los valores reales':'Para ver en qué categoría no coincide'}</span></div>
-    <div class="card card-table dark"><table>
-      <thead><tr><th>Categoría</th><th class="num">Presupuestado</th><th class="num">Real</th><th class="num">Diferencia</th></tr></thead>
-      <tbody>
-        ${diffRow('Materiales', o.presupuesto.materiaPrima, o.real.materiaPrima)}
-        ${diffRow('Mano de obra', o.presupuesto.manoObra, obraManoObraReal(o))}
-        ${diffRow('Logística', o.presupuesto.logistica, o.real.logistica)}
-        ${diffRow('Estadía de obra', o.presupuesto.estadia, o.real.estadia)}
-        ${diffRow('Otros no previstos', 0, o.real.otros)}
-        <tr class="subtotal-row">${diffRow('Costos totales', obraPresTotal(o), realTotal).replace('<tr>','').replace('</tr>','')}</tr>
-        ${diffRow('Ingresos (facturado / cobrado)', o.ingresos.facturado, o.ingresos.cobrado)}
-        <tr class="subtotal-row">${diffRow('Resultado (ganancia)', resultProy, resultReal).replace('<tr>','').replace('</tr>','')}</tr>
-        <tr><td>Comisión vendedor${co?' <span class="tag warn">editada</span>':''} <span class="link-btn" style="margin-left:6px;" onclick="openModalComisionObra('${o.id}')">Editar</span></td>${sinPresupuesto
-          ? `<td class="num">--</td><td class="num">${fmt(comisionVendedorReal)}</td><td class="num">--</td>`
-          : `<td class="num">${fmt(pr.comisionVendedor||0)}</td><td class="num">${fmt(comisionVendedorReal)}</td><td class="num" style="color:${comisionVendedorReal-(pr.comisionVendedor||0)>0?'var(--bad)':'var(--good)'};">${comisionVendedorReal-(pr.comisionVendedor||0)>=0?'+':''}${fmt(comisionVendedorReal-(pr.comisionVendedor||0))}</td>`}</tr>
-        ${diffRow('Ganancia neta a repartir (sin IVA, IIBB ni comisión)', pr.gananciaNeta||0, gananciaNetaReal)}
-        ${diffRow(socio1Nombre, pr.socio1Monto||0, socio1Real)}
-        ${diffRow(socio2Nombre, pr.socio2Monto||0, socio2Real)}
-        ${diffRow('AQ — empresa (resto)', pr.aqMonto||0, aqReal)}
-      </tbody>
-    </table></div>
+    ${renderObraEstadoResultadosCard(o, er, sinPresupuesto)}
+
+    ${renderObraCuadroIvaCard(o)}
 
     ${renderObraPlanillaPagosCard(o)}
   `;
+}
+// "Presupuestado vs. real" de la obra como estado de resultados, todo SIN
+// IVA (ver obraEstadoResultados). Diferencia en $ y en %; el color dice si
+// la diferencia es buena o mala (más ventas o más ganancia = bueno; más
+// costo o más impuesto = malo).
+function renderObraEstadoResultadosCard(o, er, sinPresupuesto){
+  const pr = er.pres;
+  const pctTxt = (n)=> `${(Math.round(n*100)/100).toLocaleString('es-AR')}%`;
+  const fila = (label, pres, real, tipo, opts={})=>{
+    const cls = opts.subtotal ? ' class="subtotal-row"' : '';
+    const lab = `${opts.indent?'<span style="padding-left:14px;display:inline-block;">':''}${label}${opts.indent?'</span>':''}`;
+    if(sinPresupuesto) return `<tr${cls}><td>${lab}</td><td class="num">--</td><td class="num">${fmt(real)}</td><td class="num">--</td><td class="num">--</td></tr>`;
+    const dif = real - pres;
+    const bueno = tipo==='costo' ? dif <= MEDIO_CENTAVO : dif >= -MEDIO_CENTAVO;
+    const color = Math.abs(dif) < MEDIO_CENTAVO ? 'var(--muted)' : (bueno ? 'var(--good)' : 'var(--bad)');
+    const pct = Math.abs(pres) >= MEDIO_CENTAVO ? `${dif>=0?'+':'−'}${pctTxt(Math.abs(dif/pres*100))}` : '—';
+    return `<tr${cls}><td>${lab}</td><td class="num">${fmt(pres)}</td><td class="num">${fmt(real)}</td><td class="num" style="color:${color};">${dif>=0?'+':'−'}${fmt(Math.abs(dif))}</td><td class="num" style="color:${color};">${pct}</td></tr>`;
+  };
+  const editar = (fn)=> ` <span class="link-btn" style="margin-left:6px;" onclick="${fn}">Editar</span>`;
+  const tagEd = (b)=> b ? ' <span class="tag warn">editado</span>' : '';
+  const impLabel = (nombre, info)=> `${nombre} ${info.modo==='monto' ? '(monto fijo)' : '('+pctTxt(info.pct)+')'}${tagEd(info.editado)}`;
+  return `
+    <div class="section-title"><h2>Presupuestado vs. real — estado de resultados</h2><span class="hint">${sinPresupuesto?'Sin presupuesto cargado — solo se muestran los valores reales':'Todo sin IVA'}</span></div>
+    <div class="card card-table dark"><table>
+      <thead><tr><th>Concepto</th><th class="num">Presupuestado</th><th class="num">Real</th><th class="num">Diferencia</th><th class="num">Dif. %</th></tr></thead>
+      <tbody>
+        ${fila('Ventas netas (sin IVA)', pr.ventas, er.ventas, 'ingreso', {subtotal:true})}
+        ${fila('Materiales', pr.costos.materiaPrima, er.costos.materiaPrima, 'costo', {indent:true})}
+        ${fila('Mano de obra', pr.costos.manoObra, er.costos.manoObra, 'costo', {indent:true})}
+        ${fila('Logística', pr.costos.logistica, er.costos.logistica, 'costo', {indent:true})}
+        ${fila('Estadía de obra', pr.costos.estadia, er.costos.estadia, 'costo', {indent:true})}
+        ${fila('Otros no previstos', 0, er.costos.otros, 'costo', {indent:true})}
+        ${fila('− Costos totales (sin IVA)', pr.costosTotal, er.costosTotal, 'costo')}
+        ${fila('Margen bruto', pr.margen, er.margen, 'ingreso', {subtotal:true})}
+        ${fila(impLabel('− IIBB', er.iibbInfo)+editar(`openModalImpuestoObra('${o.id}','iibb')`), pr.iibb, er.iibb, 'costo')}
+        ${fila(impLabel('− Imp. débitos y créditos', er.debCredInfo)+editar(`openModalImpuestoObra('${o.id}','debCred')`), pr.debCred, er.debCred, 'costo')}
+        ${fila('− Comisión vendedor'+tagEd(er.comisionEditada)+editar(`openModalComisionObra('${o.id}')`), pr.comision, er.comisionVendedor, 'costo')}
+        ${fila('Ganancia neta a repartir', pr.gananciaNeta, er.gananciaNeta, 'ingreso', {subtotal:true})}
+        ${fila(`${er.socio1Nombre} (${pctTxt(er.socio1Pct)})`, pr.gananciaNeta*er.socio1Pct/100, er.socio1Monto, 'ingreso', {indent:true})}
+        ${fila(`${er.socio2Nombre} (${pctTxt(er.socio2Pct)})`, pr.gananciaNeta*er.socio2Pct/100, er.socio2Monto, 'ingreso', {indent:true})}
+        ${fila(`AQ — empresa (${pctTxt(er.aqPct)})`, pr.gananciaNeta*er.aqPct/100, er.aqMonto, 'ingreso', {indent:true})}
+        <tr><td colspan="5" style="font-size:11px;color:var(--muted);font-style:italic;padding:6px 9px;">Ventas netas = lo cobrado de la obra (incluidas las retenciones que hizo el cliente) sin IVA. Costos sin IVA ni percepciones. IIBB sobre las ventas netas; débitos y créditos sobre lo que pasó por el banco (cobros y pagos que no fueron en efectivo). El IVA no es ganancia ni costo: ver el cuadro de IVA.</td></tr>
+      </tbody>
+    </table></div>`;
+}
+// Cuadro de IVA (y de IIBB) de la obra — ver obraCuadroIva.
+function renderObraCuadroIvaCard(o){
+  const c = obraCuadroIva(o);
+  const fila = (label, monto, neg)=> `<tr><td>${label}</td><td class="num">${neg && monto>=MEDIO_CENTAVO?'−':''}${fmt(monto)}</td></tr>`;
+  const saldoFila = (label, saldo)=> `<tr class="subtotal-row"><td>${saldo<-MEDIO_CENTAVO ? label.replace('a pagar','a favor') : label}</td><td class="num"${saldo<-MEDIO_CENTAVO?' style="color:var(--good);"':''}>${fmt(Math.abs(saldo))}</td></tr>`;
+  const seccion = (txt)=> `<tr class="subtotal-row"><td colspan="2">${txt}</td></tr>`;
+  return `
+    <div class="section-title"><h2>Cuadro de IVA</h2><span class="hint">Lo que se le debe a la AFIP por esta obra</span></div>
+    <div class="card card-table dark"><table>
+      <thead><tr><th>Concepto</th><th class="num">Monto</th></tr></thead>
+      <tbody>
+        ${seccion('IVA')}
+        ${fila(`IVA débito (${(c.er.ivaPct+'').replace('.',',')}% de las ventas cobradas)`, c.debito)}
+        ${fila('IVA crédito (compras de la obra con factura)', c.credito, true)}
+        ${fila('Retenciones de IVA sufridas en los cobros', c.retIva, true)}
+        ${fila('Percepciones de IVA en las compras', c.percIva, true)}
+        ${saldoFila('Saldo de IVA a pagar', c.saldoIva)}
+        ${seccion('Ingresos Brutos')}
+        ${fila('IIBB de la obra (estado de resultados)', c.iibb)}
+        ${fila('Retenciones de IIBB sufridas en los cobros', c.retIibb, true)}
+        ${fila('Percepciones de IIBB en las compras', c.percIibb, true)}
+        ${saldoFila('IIBB a pagar', c.saldoIibb)}
+        ${c.retGanancias>=MEDIO_CENTAVO ? seccion('Ganancias')+fila('Retenciones de Ganancias sufridas (a cuenta del impuesto de la empresa)', c.retGanancias) : ''}
+      </tbody>
+    </table></div>`;
+}
+// IIBB e impuesto a los débitos y créditos de la obra real: editables
+// puntualmente (otro % o un monto fijo), igual que la comisión del vendedor.
+// No tocan el presupuesto.
+function openModalImpuestoObra(obraId, clave){
+  const o = getObra(obraId);
+  const nombre = clave==='iibb' ? 'IIBB' : 'Impuesto a los débitos y créditos';
+  const base = clave==='iibb' ? 'sobre las ventas netas sin IVA' : 'sobre los cobros y pagos que pasaron por el banco';
+  const ov = (o.impuestosReal||{})[clave];
+  const pctPres = obraImpuestoPctPresupuesto(o, clave);
+  const modo = ov ? ov.modo : 'pct';
+  const valorPct = ov && ov.modo==='pct' ? ov.valor : pctPres;
+  const valorMonto = ov && ov.modo==='monto' ? ov.valor : 0;
+  modalEl.innerHTML = `<h3>${nombre} — esta obra</h3><div class="modal-sub">Por defecto se usa la alícuota del presupuesto (${(Math.round(pctPres*1000)/1000).toLocaleString('es-AR')}%) ${base}. Esto solo cambia el cálculo real de esta obra, no el presupuesto.</div>
+    <div class="form-grid">
+      <div class="field"><label>Modo</label>
+        <select id="f-imp-modo" class="cell-input" onchange="document.getElementById('wrap-imp-pct').classList.toggle('hidden', this.value!=='pct'); document.getElementById('wrap-imp-monto').classList.toggle('hidden', this.value!=='monto');">
+          <option value="pct" ${modo==='pct'?'selected':''}>Porcentaje (${base})</option>
+          <option value="monto" ${modo==='monto'?'selected':''}>Monto fijo</option>
+        </select>
+      </div>
+      <div class="field ${modo!=='pct'?'hidden':''}" id="wrap-imp-pct"><label>Alícuota (%)</label><input id="f-imp-pct" class="cell-input mono-in" type="number" step="0.01" value="${valorPct}"></div>
+      <div class="field ${modo!=='monto'?'hidden':''}" id="wrap-imp-monto"><label>Monto ($)</label><input id="f-imp-monto" class="cell-input mono-in" type="number" step="0.01" value="${valorMonto}"></div>
+    </div>
+    <div class="modal-actions">
+      <button class="btn btn-ghost" onclick="closeModal()">Cancelar</button>
+      ${ov?`<button class="btn btn-ghost" style="color:var(--bad);border-color:var(--bad);" onclick="quitarImpuestoObra('${obraId}','${clave}')">Usar la del presupuesto</button>`:''}
+      <button class="btn btn-primary" onclick="submitImpuestoObra('${obraId}','${clave}')">Guardar</button>
+    </div>`;
+  overlay.classList.add('open');
+}
+function submitImpuestoObra(obraId, clave){
+  const modo = document.getElementById('f-imp-modo').value;
+  const valor = modo==='monto' ? (+document.getElementById('f-imp-monto').value||0) : (+document.getElementById('f-imp-pct').value||0);
+  const o = getObra(obraId);
+  o.impuestosReal = {...(o.impuestosReal||{}), [clave]: {modo, valor}};
+  marcarEditadoObra(obraId, 'impuestosReal');
+  closeModal(); renderAll(); toast('Impuesto de la obra actualizado');
+}
+function quitarImpuestoObra(obraId, clave){
+  const o = getObra(obraId);
+  const ir = {...(o.impuestosReal||{})}; delete ir[clave];
+  o.impuestosReal = Object.keys(ir).length ? ir : null;
+  marcarEditadoObra(obraId, 'impuestosReal');
+  closeModal(); renderAll();
 }
 function obraPagosRows(obraId){
   const catFiltro = state.obraGastosCategoriaFilter;
@@ -2546,7 +2641,7 @@ function openPresupuestoBuilder(obraId){
   buildState = freshBuildState();
   document.getElementById('pb-code').value=''; document.getElementById('pb-cliente').value=''; document.getElementById('pb-encargado').value='';
   document.getElementById('pb-fecha').value=today(); document.getElementById('pb-fecha-factura').value=today(); document.getElementById('pb-cotizacion').value=1450;
-  document.getElementById('pb-benef').value=108; document.getElementById('pb-debcred').value=0.6; document.getElementById('pb-iva').value=21; document.getElementById('pb-descuento').value=0;
+  document.getElementById('pb-benef').value=108; document.getElementById('pb-debcred').value=0.6; document.getElementById('pb-iva').value=21; document.getElementById('pb-descuento').value=0; setIibbPresupuesto(0.03);
   document.getElementById('pb-dias').value=0; document.getElementById('pb-cargas-sociales').value=0;
   document.getElementById('pb-vendedor-modo').value='pct'; document.getElementById('pb-vendedor-pct').value=8; document.getElementById('pb-vendedor-monto').value=0;
   document.getElementById('wrap-vendedor-pct').classList.remove('hidden'); document.getElementById('wrap-vendedor-monto').classList.add('hidden');
@@ -2565,7 +2660,7 @@ function openPresupuestoBuilder(obraId){
     if(o.presupuestoDetalle){
       const d = o.presupuestoDetalle;
       buildState.mpItems = d.mpItems.map(i=>({...i})); buildState.logItems = d.logItems.map(i=>({...i})); buildState.estItems = d.estItems.map(i=>({...i})); buildState.moRoles = d.moRoles.map(i=>({...i}));
-      document.getElementById('pb-cotizacion').value = d.cotizacion; document.getElementById('pb-benef').value = (d.factor||0)*100; document.getElementById('pb-debcred').value = d.debCredPct; document.getElementById('pb-iva').value = d.ivaPct; document.getElementById('pb-descuento').value = d.descuentoPct; document.getElementById('pb-dias').value = d.dias;
+      document.getElementById('pb-cotizacion').value = d.cotizacion; document.getElementById('pb-benef').value = (d.factor||0)*100; document.getElementById('pb-debcred').value = d.debCredPct; setIibbPresupuesto(d.iibbPct); document.getElementById('pb-iva').value = d.ivaPct; document.getElementById('pb-descuento').value = d.descuentoPct; document.getElementById('pb-dias').value = d.dias;
       document.getElementById('pb-cargas-sociales').value = d.cargasSociales||0;
       const vendedorModo = d.vendedorModo||'pct';
       document.getElementById('pb-vendedor-modo').value = vendedorModo;
@@ -2613,6 +2708,20 @@ function updateMoRole(i,field,value){
   recomputeBuildTotals();
 }
 function sumItems(items){ return items.reduce((a,it)=>a+it.cantidad*it.unitario,0); }
+// Al reabrir un presupuesto, el selector de IIBB vuelve a la alícuota con
+// la que se guardó (antes quedaba siempre en la primera opción y, al volver
+// a guardar, la cambiaba sin avisar). Si esa alícuota ya no está en la
+// lista (ej. el 5% que se usaba antes para Buenos Aires), se agrega.
+function setIibbPresupuesto(v){
+  const sel = document.getElementById('pb-provincia');
+  sel.querySelectorAll('option[data-extra]').forEach(op=>op.remove());
+  if(v==null || v==='') return;
+  const op = [...sel.options].find(x=>Math.abs(+x.value - v) < 0.00001);
+  if(op){ sel.value = op.value; op.selected = true; return; }
+  const nuevo = document.createElement('option');
+  nuevo.value = v; nuevo.dataset.extra = '1'; nuevo.textContent = `${Math.round(v*100000)/1000}% (la que tenía este presupuesto)`;
+  sel.appendChild(nuevo); sel.value = String(v);
+}
 function recomputeBuildTotals(){
   const mpTotal = sumItems(buildState.mpItems), logTotal = sumItems(buildState.logItems), estTotal = sumItems(buildState.estItems);
   document.getElementById('mp-subtotal').textContent = fmt(mpTotal);
@@ -5431,7 +5540,7 @@ function openModalIngreso(obraId, editId){
   const medioActual = editing ? editing.medioPago : 'Transferencia';
   modalEl.innerHTML = `<h3>${editing?'Editar cobro':'Registrar cobro'}</h3><div class="modal-sub">Obra: <b>${o.code}</b></div>
     <div class="form-grid">
-      <div class="field"><label>Monto cobrado ($)</label><input id="f-monto" class="mono-in" type="number" step="0.01" value="${editing?editing.monto:0}"></div>
+      <div class="field"><label>Monto que entró ($)</label><input id="f-monto" class="mono-in" type="number" step="0.01" value="${editing?editing.monto:0}" oninput="actualizarTotalCobro()"></div>
       <div class="field"><label>Medio de pago</label><select id="f-medio">
         <option ${medioActual==='Transferencia'?'selected':''}>Transferencia</option>
         <option ${medioActual==='Efectivo'?'selected':''}>Efectivo</option>
@@ -5441,12 +5550,29 @@ function openModalIngreso(obraId, editId){
       <div class="field"><label>Nº de factura</label><input id="f-nro-factura" placeholder="Ej: 0001-00004521" value="${editing&&editing.numeroFactura?editing.numeroFactura:''}"></div>
       <div class="field"><label>Nº de cobranza / recibo</label><input id="f-nro-cobranza" placeholder="Ej: RC-0032" value="${editing&&editing.numeroCobranza?editing.numeroCobranza:''}"></div>
       <div class="field span2"><label>Fecha</label><input id="f-fecha" type="date" value="${editing?editing.fecha:today()}"></div>
+      <div class="field span2" style="font-size:12px;color:var(--muted);margin-top:4px;"><b>Retenciones que hizo el cliente</b> (opcional) — lo que no entró porque el cliente se lo pagó a la AFIP/ARBA a cuenta nuestra. No es un costo: se descuenta del IVA o del IIBB a pagar.</div>
+      ${RETENCIONES_COBRO.map(([k,l])=>`<div class="field"><label>Retención ${l} ($)</label><input id="f-ret-${k}" class="mono-in" type="number" step="0.01" min="0" value="${editing?cobroRet(editing,k):0}" oninput="actualizarTotalCobro()"></div>`).join('')}
+      <div class="field span2" id="f-cobro-total" style="font-size:12.5px;"></div>
     </div>
     <div class="modal-actions"><button class="btn btn-ghost" onclick="closeModal()">Cancelar</button><button class="btn btn-primary" onclick="submitIngreso('${obraId}','${editId||''}')">${editing?'Guardar cambios':'Registrar'}</button></div>`;
   overlay.classList.add('open');
+  actualizarTotalCobro();
+}
+function leerRetencionesCobro(){
+  const r = {};
+  RETENCIONES_COBRO.forEach(([k])=>{ const v = +(document.getElementById('f-ret-'+k)||{}).value||0; if(v) r[k] = v; });
+  return r;
+}
+function actualizarTotalCobro(){
+  const el = document.getElementById('f-cobro-total'); if(!el) return;
+  const monto = +document.getElementById('f-monto').value||0;
+  const ret = Object.values(leerRetencionesCobro()).reduce((a,v)=>a+v,0);
+  el.innerHTML = ret ? `Total de la factura que cancela este cobro: <b>${fmt(monto+ret)}</b> (entró ${fmt(monto)} + retenciones ${fmt(ret)})` : '';
 }
 function submitIngreso(obraId, editId){
   const monto = +document.getElementById('f-monto').value||0;
+  const retenciones = leerRetencionesCobro();
+  if(Object.values(retenciones).some(v=>v<0)){ alert('Las retenciones no pueden ser negativas.'); return; }
   const medioPago = document.getElementById('f-medio').value;
   const fecha = document.getElementById('f-fecha').value || today();
   const numeroFactura = document.getElementById('f-nro-factura').value.trim();
@@ -5458,10 +5584,13 @@ function submitIngreso(obraId, editId){
     if(!i){ closeModal(); return; }
     const montoAnterior = i.monto;
     Object.assign(i, {fecha, monto, medioPago, numeroFactura, numeroCobranza});
+    if(Object.keys(retenciones).length) i.retenciones = retenciones; else delete i.retenciones;
     marcarEditado('ingresos', i.id);
     state.caja += (monto - montoAnterior);
   } else {
-    o.ingresosList.push({id:newId('ing'), fecha, monto, medioPago, numeroFactura, numeroCobranza});
+    const nuevo = {id:newId('ing'), fecha, monto, medioPago, numeroFactura, numeroCobranza};
+    if(Object.keys(retenciones).length) nuevo.retenciones = retenciones;
+    o.ingresosList.push(nuevo);
     state.caja += monto;
   }
   o.ingresos.cobrado = o.ingresosList.reduce((a,i)=>a+i.monto,0);
@@ -5490,6 +5619,8 @@ function openModalCompra(preselectObraId, editId, preselectTipo){
       <div class="field"><label>Cantidad</label><input id="f-cantidad" class="mono-in" type="number" step="0.01" value="${editing?editing.cantidad:1}" oninput="previewCompraMonto()"></div>
       <div class="field" id="wrap-unitario"><label>Precio unitario ($)</label><input id="f-unitario" class="mono-in" type="number" step="0.01" value="${editing?editing.unitario:0}" oninput="previewCompraMonto()"></div>
       <div class="field checkbox span2" id="wrap-iva"><input type="checkbox" id="f-iva" onchange="previewCompraMonto()" ${editing&&editing.ivaAplica?'checked':''}><label>Aplica IVA (21%)</label></div>
+      <div class="field" id="wrap-percep-iva"><label>Percepción de IVA en la factura ($)</label><input id="f-percep-iva" class="mono-in" type="number" step="0.01" min="0" value="${editing?(+editing.percepcionIva||0):0}" oninput="previewCompraMonto()"></div>
+      <div class="field" id="wrap-percep-iibb"><label>Percepción de IIBB en la factura ($)</label><input id="f-percep-iibb" class="mono-in" type="number" step="0.01" min="0" value="${editing?(+editing.percepcionIibb||0):0}" oninput="previewCompraMonto()"></div>
       <div class="field" id="wrap-forma"><label>Medio de pago</label><select id="f-forma" onchange="onMedioPagoChange()">
         <option ${medioActual==='A definir'?'selected':''}>A definir</option>
         <option ${medioActual==='Transferencia'?'selected':''}>Transferencia</option>
@@ -5528,7 +5659,7 @@ function onCategoriaChange(){
 }
 function onUsoStockChange(){
   const usoStock = document.getElementById('f-usostock').checked;
-  ['wrap-unitario','wrap-iva','wrap-forma','wrap-sinfecha','wrap-proveedor','wrap-factura','wrap-fecha-factura','wrap-numero-oc'].forEach(id=>document.getElementById(id).classList.toggle('hidden', usoStock));
+  ['wrap-unitario','wrap-iva','wrap-percep-iva','wrap-percep-iibb','wrap-forma','wrap-sinfecha','wrap-proveedor','wrap-factura','wrap-fecha-factura','wrap-numero-oc'].forEach(id=>document.getElementById(id).classList.toggle('hidden', usoStock));
   document.getElementById('wrap-fecha').classList.toggle('hidden', usoStock || document.getElementById('f-sinfecha').checked);
   document.getElementById('wrap-proveedor-nuevo').classList.toggle('hidden', usoStock || document.getElementById('f-proveedor').value!=='__nuevo__');
   document.getElementById('wrap-stock-material').classList.toggle('hidden', !usoStock);
@@ -5553,7 +5684,8 @@ function previewCompraMonto(){
   }
   const uni=+document.getElementById('f-unitario').value||0;
   const base=cant*uni; const iva = document.getElementById('f-iva').checked? base*0.21:0;
-  document.getElementById('compra-preview').textContent = `Subtotal: ${fmt(base)}  +  IVA: ${fmt(iva)}  =  Total: ${fmt(base+iva)}`;
+  const perc = (+document.getElementById('f-percep-iva')?.value||0) + (+document.getElementById('f-percep-iibb')?.value||0);
+  document.getElementById('compra-preview').textContent = `Subtotal: ${fmt(base)}  +  IVA: ${fmt(iva)}${perc?`  +  Percepciones: ${fmt(perc)}`:''}  =  Total: ${fmt(base+iva+perc)}`;
 }
 // El consumo de stock cargado en una obra ("Usar de stock" al registrar un
 // gasto) no tenía forma de borrarse — a diferencia de un gasto normal, no
@@ -5596,7 +5728,11 @@ function submitCompra(editId){
   const concepto = document.getElementById('f-concepto').value.trim() || 'Sin detalle';
   const unitario=+document.getElementById('f-unitario').value||0;
   const ivaAplica = document.getElementById('f-iva').checked;
-  const monto = cantidad*unitario*(ivaAplica?1.21:1);
+  // Percepciones (IVA / IIBB) que el proveedor suma en su factura: forman
+  // parte del total a pagar, pero no son costo (son a cuenta de impuestos).
+  const percepcionIva = Math.max(0, +document.getElementById('f-percep-iva').value||0);
+  const percepcionIibb = Math.max(0, +document.getElementById('f-percep-iibb').value||0);
+  const monto = cantidad*unitario*(ivaAplica?1.21:1) + percepcionIva + percepcionIibb;
   const proveedorId = resolveProveedorId();
   const numeroFactura = document.getElementById('f-factura').value.trim() || null;
   const numeroOC = document.getElementById('f-numero-oc').value.trim() || null;
@@ -5622,14 +5758,14 @@ function submitCompra(editId){
     // que no tenía nada que ver con eso.
     const fechaCambio = fechaPago!==p.fechaPago || formaPago!==p.formaPago;
     const compromisoDesactualizado = (p.pagosRealizados||[]).some(x=>x.aplicado===false && x.monto!==monto);
-    Object.assign(p, {tipo, obraId, categoria, concepto, cantidad, unitario, ivaAplica, monto, proveedorId, numeroFactura, numeroOC, fechaFactura, formaPago, fechaPago});
+    Object.assign(p, {tipo, obraId, categoria, concepto, cantidad, unitario, ivaAplica, percepcionIva, percepcionIibb, monto, proveedorId, numeroFactura, numeroOC, fechaFactura, formaPago, fechaPago});
     if(fondo) p.origenFondo = fondo;
     marcarEditado('pagos', editId);
     if(!yaHayPagoReal && (fechaCambio || compromisoDesactualizado)) aplicarCompromisoDePago(p, fechaPago, formaPago, fondo);
     if(obraAnteriorId){ const oAnterior=getObra(obraAnteriorId); if(oAnterior) recomputeObraReal(oAnterior); }
     if(tipo==='obra' && obraId && obraId!==obraAnteriorId){ const o=getObra(obraId); if(o) recomputeObraReal(o); }
   } else {
-    const p = {id:newId('p'), tipo, obraId, categoria, concepto, cantidad, unitario, ivaAplica, monto, proveedorId, numeroFactura, numeroOC, fechaFactura, formaPago, fechaPago, origenFondo:fondo, pagosRealizados:[]};
+    const p = {id:newId('p'), tipo, obraId, categoria, concepto, cantidad, unitario, ivaAplica, percepcionIva, percepcionIibb, monto, proveedorId, numeroFactura, numeroOC, fechaFactura, formaPago, fechaPago, origenFondo:fondo, pagosRealizados:[]};
     state.pagos.push(p);
     aplicarCompromisoDePago(p, fechaPago, formaPago, fondo);
     if(tipo==='obra'){ const o=getObra(obraId); if(o) recomputeObraReal(o); }
@@ -5958,7 +6094,7 @@ function renderResultados(){
   // acumulado hasta hoy, están por encima de su presupuesto (las obras sin
   // presupuesto quedan afuera — no hay contra qué compararlas).
   const obraIdsConGastoEsteMes = new Set(r.egresosPagos.filter(ev=>ev.pago.tipo==='obra' && ev.pago.obraId).map(ev=>ev.pago.obraId));
-  const obrasExcedidas = [...obraIdsConGastoEsteMes].map(getObra).filter(o=>o && !obraSinPresupuesto(o) && obraRealTotal(o)>obraPresTotal(o));
+  const obrasExcedidas = [...obraIdsConGastoEsteMes].map(getObra).filter(o=>o && !obraSinPresupuesto(o) && obraRealSinIvaTotal(o)>obraPresTotal(o));
 
   document.getElementById('res-kpi-row').innerHTML = `
     <div class="card kpi"><div class="kpi-label">Ingresos del mes</div><div class="kpi-value">${fmt(r.totalIngresos)}</div><div class="kpi-note">${r.ingresos.length} cobro(s)</div></div>
@@ -6274,7 +6410,7 @@ function obrasDelAnio(anio){
     const cobrado = (o.ingresosList||[]).reduce((a,i)=>a+i.monto,0);
     const costo = obraRealTotal(o);
     const resultado = cobrado - costo;
-    const desvio = obraSinPresupuesto(o) ? null : (costo/obraPresTotal(o) - 1);
+    const desvio = obraSinPresupuesto(o) ? null : (obraRealSinIvaTotal(o)/obraPresTotal(o) - 1);
     return {o, cobrado, costo, resultado, margen: cobrado>0 ? resultado/cobrado : null, desvio};
   }).sort((a,b)=>b.resultado-a.resultado);
 }

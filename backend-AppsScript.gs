@@ -57,10 +57,10 @@ const SCHEMAS = {
   obras: ['id', 'code', 'cliente', 'encargado', 'fechaInicio', 'estado',
     'presupuestoJSON', 'presupuestoDetalleJSON', 'presupuestoResumenJSON',
     'realJSON', 'ingresosJSON', 'ingresosListJSON', 'facturasVentaJSON', 'documentosJSON',
-    'sinCobrosPendientes', 'jornalesConfigJSON', 'comisionOverrideJSON'],
+    'sinCobrosPendientes', 'jornalesConfigJSON', 'comisionOverrideJSON', 'impuestosRealJSON'],
   pagos: ['id', 'tipo', 'obraId', 'categoria', 'concepto', 'cantidad', 'unitario',
     'ivaAplica', 'monto', 'proveedorId', 'numeroFactura', 'fechaFactura', 'formaPago',
-    'fechaPago', 'numeroOC', 'origenFondo', 'pagosRealizadosJSON', 'vinculoJSON'],
+    'fechaPago', 'numeroOC', 'origenFondo', 'pagosRealizadosJSON', 'vinculoJSON', 'percepcionesJSON'],
   ordenesCompra: ['id', 'numero', 'fecha', 'solicitante', 'tipo', 'obraId', 'categoria',
     'itemsJSON', 'monto', 'ivaAplica', 'proveedorId', 'estado', 'comentarioDueno', 'pagoId',
     'cotizacionUsd', 'notaMaterial', 'notaGeneral', 'moneda', 'obraIdsJSON', 'pagoIdsJSON', 'firmaTesoreria'],
@@ -250,10 +250,12 @@ function readState_() {
     documentos: parseJsonField_(r.documentosJSON, []),
     jornalesConfig: parseJsonField_(r.jornalesConfigJSON, { asignados: [], horasExtra: {} }),
     comisionOverride: parseJsonField_(r.comisionOverrideJSON, null),
+    impuestosReal: parseJsonField_(r.impuestosRealJSON, null),
   }));
 
   const pagosRows = sheetToRows_(ss.getSheetByName(SHEET_NAMES.pagos), SCHEMAS.pagos);
   const pagosVinculoRaw_ = pagosRows.map(r => r.vinculoJSON);
+  const pagosPercepRaw_ = pagosRows.map(r => r.percepcionesJSON);
   const pagos = pagosRows.map(r => ({
     id: r.id, tipo: r.tipo, obraId: toStrOrNull_(r.obraId), categoria: toStrOrNull_(r.categoria),
     concepto: r.concepto, cantidad: Number(r.cantidad) || 0, unitario: Number(r.unitario) || 0,
@@ -267,6 +269,9 @@ function readState_() {
   pagos.forEach((p, i) => {
     const v = parseJsonField_(pagosVinculoRaw_[i], {});
     CAMPOS_VINCULO_PAGO_.forEach(k => { if (v && v[k] !== undefined && v[k] !== null) p[k] = v[k]; });
+    const pc = parseJsonField_(pagosPercepRaw_[i], {}) || {};
+    if (pc.percepcionIva) p.percepcionIva = Number(pc.percepcionIva) || 0;
+    if (pc.percepcionIibb) p.percepcionIibb = Number(pc.percepcionIibb) || 0;
   });
 
   const ordenesCompra = sheetToRows_(ss.getSheetByName(SHEET_NAMES.ordenesCompra), SCHEMAS.ordenesCompra).map(r => ({
@@ -343,7 +348,16 @@ function writeState_(state) {
   const fondosRows = Object.keys(state.fondos || {}).map(k => ({ fondo: k, monto: state.fondos[k] }));
   writeRows_(ss.getSheetByName(SHEET_NAMES.fondos), SCHEMAS.fondos, fondosRows, r => [r.fondo, r.monto]);
 
-  writeRows_(ss.getSheetByName(SHEET_NAMES.obras), SCHEMAS.obras, state.obras || [], o => [
+  // Una pestaña con una versión vieja de la app (que no conoce estos
+  // campos) los manda sin definir: se conserva lo que ya estaba guardado.
+  const obrasSh = ss.getSheetByName(SHEET_NAMES.obras);
+  const impuestosPrevios = {};
+  sheetToRows_(obrasSh, SCHEMAS.obras).forEach(r => { impuestosPrevios[r.id] = r.impuestosRealJSON || ''; });
+  const pagosSh = ss.getSheetByName(SHEET_NAMES.pagos);
+  const percepPrevias = {};
+  sheetToRows_(pagosSh, SCHEMAS.pagos).forEach(r => { percepPrevias[r.id] = r.percepcionesJSON || ''; });
+
+  writeRows_(obrasSh, SCHEMAS.obras, state.obras || [], o => [
     o.id, o.code, o.cliente, o.encargado, o.fechaInicio, o.estado,
     JSON.stringify(o.presupuesto || {}), JSON.stringify(o.presupuestoDetalle || null),
     JSON.stringify(o.presupuestoResumen || {}), JSON.stringify(o.real || {}),
@@ -352,13 +366,17 @@ function writeState_(state) {
     o.sinCobrosPendientes ? 'TRUE' : 'FALSE',
     JSON.stringify(o.jornalesConfig || { asignados: [], horasExtra: {} }),
     JSON.stringify(o.comisionOverride || null),
+    o.impuestosReal !== undefined ? JSON.stringify(o.impuestosReal || null) : (impuestosPrevios[o.id] || ''),
   ]);
 
-  writeRows_(ss.getSheetByName(SHEET_NAMES.pagos), SCHEMAS.pagos, state.pagos || [], p => [
+  writeRows_(pagosSh, SCHEMAS.pagos, state.pagos || [], p => [
     p.id, p.tipo, p.obraId, p.categoria, p.concepto, p.cantidad, p.unitario, p.ivaAplica,
     p.monto, p.proveedorId, p.numeroFactura, p.fechaFactura, p.formaPago, p.fechaPago,
     p.numeroOC || '', p.origenFondo || '', JSON.stringify(p.pagosRealizados || []),
     vinculoPagoJSON_(p),
+    (p.percepcionIva !== undefined || p.percepcionIibb !== undefined)
+      ? JSON.stringify({ percepcionIva: Number(p.percepcionIva) || 0, percepcionIibb: Number(p.percepcionIibb) || 0 })
+      : (percepPrevias[p.id] || ''),
   ]);
 
   writeRows_(ss.getSheetByName(SHEET_NAMES.ordenesCompra), SCHEMAS.ordenesCompra, state.ordenesCompra || [], o => [

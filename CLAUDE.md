@@ -76,7 +76,15 @@ El dueño confirmó (03/11) que hizo también el redeploy de:
       por día y valores propios de la persona) y `DatosEmpresa`: columna
       `valoresJornalesJSON` (valores generales de jornales).
 
-**No hay cambios de backend pendientes.** Al volver a desplegar, recordar
+**Pendiente de redeploy** (cambios ya en `backend-AppsScript.gs`, falta
+pegarlo y crear una nueva versión):
+
+- [ ] `obras`: columna `impuestosRealJSON` (IIBB e impuesto a los débitos y
+      créditos editados en la obra real) y `pagos`: columna
+      `percepcionesJSON` (percepciones de IVA e IIBB de cada factura de
+      compra). Ver "estado de resultados sin IVA" en el registro de abajo.
+
+Al volver a desplegar, recordar
 cambiar `SECRET` por la clave real (el repo tiene el placeholder) y hacer
 Implementar → Administrar implementaciones → lápiz → Nueva versión (misma
 URL).
@@ -1637,3 +1645,68 @@ principio de `backend-AppsScript.gs`).
   parciales, días/horas/viaje/bono/adelanto en su semana, total del mes =
   1ª + 2ª quincena, volver a quincenal. `sync-tests.js` y
   `funciones-tests.js` siguen pasando.
+- **Nuevo (17/12): obra — estado de resultados sin IVA, cuadro de IVA,
+  retenciones, percepciones e impuestos editables.** El dueño reportó la
+  X-790 "dando mal por la diferencia del IVA". Diagnóstico con los datos
+  reales: (1) "Presupuestado vs. real" comparaba el presupuesto (sin IVA)
+  contra cobrado con IVA − costos con IVA; (2) el IIBB de la obra real se
+  calculaba 100 veces más chico (`iibbPct` se guarda como fracción, 0,05 =
+  5%, y se volvía a dividir por 100), así que la ganancia a repartir y lo de
+  cada socio/AQ estaban inflados en todas las obras; (3) el impuesto a los
+  débitos y créditos no se descontaba nunca; (4) un cobro con retenciones
+  figuraba como "cobrado de menos". Aparte: la cuenta que hacían en Excel
+  restaba el IVA neto (débito − crédito) y además los materiales sin IVA,
+  contando dos veces el IVA de las compras (~$497.574 de más en la X-790).
+  - **Estado de resultados** (reemplaza "Presupuestado vs. real — detalle"):
+    Ventas netas sin IVA → costos por categoría sin IVA → Margen bruto →
+    IIBB → Imp. débitos y créditos → Comisión → Ganancia neta a repartir y
+    socios/AQ. Columnas Presupuestado / Real / Diferencia $ / Dif. %, en
+    verde o rojo según convenga. Todo sale de `obraEstadoResultados(o)`
+    (`obraDistribucionGanancia` quedó como alias, la usa la Planilla).
+    Ventas = lo cobrado incluidas las retenciones (`obraCobradoCancelado`)
+    ÷ (1 + IVA del presupuesto). Costos = `real` menos IVA y percepciones de
+    los gastos (`obraRealSinIvaPorCat`). Presupuestado: IIBB = (costos +
+    beneficio) × alícuota y débitos/créditos = eso × (1 + IVA) × %, igual
+    que el armador (suman el "Impuestos" del presupuesto).
+  - **IIBB y débitos/créditos editables por obra** (link "Editar", como la
+    comisión): otro % o monto fijo, en `o.impuestosReal = {iibb, debCred}`
+    (`openModalImpuestoObra`). Por defecto, la alícuota del presupuesto de
+    la obra (3% / 0,6% si no tiene). Débitos y créditos: % sobre los
+    cobros y pagos realizados de la obra que no fueron en efectivo.
+  - **Cuadro de IVA** (debajo): IVA débito de lo cobrado − crédito de los
+    gastos de la obra − retenciones de IVA de los cobros − percepciones de
+    IVA de las compras = saldo a pagar (o a favor); mismo esquema para IIBB
+    y, si hay, retenciones de Ganancias (`obraCuadroIva`).
+  - **Retenciones en cada cobro** (IIBB, IVA, Ganancias — `retenciones`
+    dentro de `ingresosListJSON`, sin redeploy): el monto sigue siendo lo
+    que entró al banco (caja y Resultados del mes no cambian); la tabla de
+    cobros muestra Entró / Retenciones / Total cancelado.
+  - **Percepciones en cada gasto** (`percepcionIva`, `percepcionIibb` en el
+    formulario de Registrar gasto): suman al total de la factura (`monto`)
+    pero no al costo; `pagoIvaMonto` las descuenta antes de sacar el IVA.
+  - **Planilla de Pagos**: IVA e IIBB a pagar = saldos del cuadro de IVA
+    (si dan a favor, 0); el disponible descuenta el imp. débitos y
+    créditos. La Diferencia sigue siendo lo que queda para jornales (menos
+    las retenciones de Ganancias, que no entraron al banco).
+  - Costos por categoría, desvío de costos (Obras, Dashboard), "obras
+    excedidas" y el desvío del Resumen anual comparan contra el presupuesto
+    con el costo **sin IVA**. Los Resultados del mes y el Reporte de IVA
+    general no cambiaron (el dueño los quiere ver aparte).
+  - Armador de presupuesto: Buenos Aires pasó a 3% (y es la opción por
+    defecto). Bug encontrado: al reabrir un presupuesto, el selector de IIBB
+    no se cargaba con lo guardado y al volver a guardar lo cambiaba solo;
+    ahora se carga (`setIibbPresupuesto`), agregando la alícuota vieja a la
+    lista si ya no está (ej. el 5% de BA de antes).
+  - En la X-790 hay que corregir a mano el cobro (13.798.271,89 + 481.102,82
+    de retenciones por tipo), cargar la comisión de $1.000.000 con
+    "Editar" y el IIBB al 3%.
+  - **Requiere redeploy** (checklist arriba). Hasta entonces se pierden al
+    recargar el IIBB/débitos-créditos editados y las percepciones; las
+    retenciones de los cobros sí quedan.
+  - Probado (`tests/sincronizacion/iva-tests.js`, con los números de la
+    X-790 contra el backend simulado): ventas 11.801.136,12, costos
+    5.689.399,34, IIBB 3% 354.034,08, débitos/créditos 119.911,47, comisión
+    1.000.000, ganancia 4.637.791,23; presupuestado cierra con el armador;
+    cuadro de IVA y Planilla; gasto con percepciones; persistencia y otra
+    pestaña; reabrir el presupuesto conserva el 5%. A 390px sin desborde.
+    `sync-tests.js` y `funciones-tests.js` siguen pasando.
