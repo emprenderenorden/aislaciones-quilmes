@@ -1584,3 +1584,40 @@ principio de `backend-AppsScript.gs`).
   Sin backend. Probado en Chromium: link en el menú (computadora) y en
   «Más» (390px), abre en pestaña nueva sin salir de la app.
   `sync-tests.js` y `funciones-tests.js` siguen pasando.
+- **Nuevo (17/12): horas extra con fecha y fechas en el detalle de
+  sueldo.** El dueño reportó horas extra hechas en diciembre en una obra
+  que empezó en octubre, que se pagaban en octubre: se cargaban como un
+  total por obra sin fecha (`jornalesConfig.horasExtra[trabajadorId]`) y se
+  atribuían a la quincena del inicio de la obra.
+  - Ahora cada carga tiene fecha (`jornalesConfig.horas`: id, trabajadorId,
+    fecha, horas, nota — viaja en `jornalesConfigJSON`, sin redeploy) y se
+    paga en la quincena de **su** fecha (`horasExtraItems`, que usan
+    `horasExtraDelMes` y `desgloseQuincena`). También suma al costo real de
+    Mano de obra de la obra.
+  - Dónde se cargan: en el cuadro de jornales de la obra, la columna
+    "Horas extra" muestra el total y "Cargar / ver" (`openModalHorasObra`:
+    lista por fecha con Editar / Eliminar y "+ Cargar horas"); botón
+    "+ Horas extra" en Jornales; y sección "Horas extra del mes" en el
+    detalle de sueldo (con Editar / Eliminar). Formulario:
+    `openModalHoraExtra` / `submitHoraExtra` / `eliminarHoraExtra`. Cambiar
+    la obra de una carga la borra de la vieja y la crea con id nuevo en la
+    nueva (igual que los bonos).
+  - Las horas cargadas antes, sin fecha, no se tocan: siguen contando en la
+    quincena del inicio de la obra y aparecen como "Sin fecha" en la lista
+    de la obra, donde se pueden editar (bajar el número) o eliminar, para
+    recargarlas con su fecha. Si una quincena ya se registró como pagada
+    (gasto), ese gasto no cambia.
+  - Sincronización: se combinan como los bonos (`unionPorId` con
+    `eliminadosLocalmente/editadosLocalmente/vistosEnServidor.horasFecha`).
+    "Quitar" un trabajador de la obra y "Eliminar trabajador" borran
+    también sus cargas.
+  - **Detalle de sueldo (pantalla y PDF):** por quincena, debajo de cada
+    línea, las fechas de los días ausentes, las faltas justificadas con
+    fecha y motivo, y cada carga de horas extra con fecha, obra, horas,
+    nota y monto (y las "sin fecha", indicadas como tales).
+  - Probado en Chromium: 10 h sin fecha en una obra de octubre → editar a
+    4; cargar 6 h el 16/12 (2ª quincena de diciembre), editarlas a 5 h el
+    03/12 (pasan a la 1ª); costo de la obra (4+5) × hora; cargar desde el
+    detalle en otra obra con 2,5 h y eliminarla; historial, cuadro de la
+    obra, PDF con fechas; Quitar borra las cargas. `sync-tests.js` y
+    `funciones-tests.js` siguen pasando.

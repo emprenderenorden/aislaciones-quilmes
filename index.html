@@ -583,7 +583,7 @@
   <div class="view" id="view-jornales">
     <div class="topbar">
       <div><h1>Jornales</h1><div class="sub">Asistencia, sueldos y horas extra del personal</div></div>
-      <div class="topbar-actions"><button class="btn btn-ghost" onclick="openModalValoresJornales()">⚙ Valores de jornales</button><button class="btn btn-ghost" onclick="openModalBono(null, document.getElementById('jh-mes')?.value)">+ Bono</button><button class="btn btn-ghost" onclick="openModalAdelanto(null, document.getElementById('jh-mes')?.value)">+ Adelanto</button><button class="btn btn-primary" onclick="openModalTrabajador(null)">+ Agregar trabajador</button></div>
+      <div class="topbar-actions"><button class="btn btn-ghost" onclick="openModalValoresJornales()">⚙ Valores de jornales</button><button class="btn btn-ghost" onclick="openModalHoraExtra(null,null,null,'')">+ Horas extra</button><button class="btn btn-ghost" onclick="openModalBono(null, document.getElementById('jh-mes')?.value)">+ Bono</button><button class="btn btn-ghost" onclick="openModalAdelanto(null, document.getElementById('jh-mes')?.value)">+ Adelanto</button><button class="btn btn-primary" onclick="openModalTrabajador(null)">+ Agregar trabajador</button></div>
     </div>
     <div class="card asis-card solo-mobile" id="asistencia-dia"></div>
     <div class="week-nav">
@@ -969,6 +969,9 @@ const fmtFecha = (iso)=>{
   if(!isNaN(d.getTime())) return `${String(d.getDate()).padStart(2,'0')}/${String(d.getMonth()+1).padStart(2,'0')}/${d.getFullYear()}`;
   return s;
 };
+const fmtDiaMes = (iso)=> fmtFecha(iso).slice(0,5);
+const fmtHoras = (h)=> (Math.round((+h||0)*100)/100).toLocaleString('es-AR');
+const escHtml = (t)=> String(t??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
 // Repara en el propio state cualquier fecha que haya quedado guardada como
 // texto largo (ej: "Wed Jul 29 2026 00:00:00 GMT-0300 (...)") en vez de
 // "yyyy-mm-dd" — pasa una sola vez al abrir la app. Solo toca los campos de
@@ -1215,6 +1218,7 @@ const eliminadosLocalmente = {
   movimientosFima: new Set(), costosFijos: new Set(),
   documentos: new Set(), // id del documento (dentro de una obra)
   bonos: new Set(),      // id del bono (dentro de jornalesConfig de una obra)
+  horasFecha: new Set(), // id de una carga de horas extra con fecha (jornalesConfig.horas)
   asignados: new Set(),  // "idDeLaObra|idDelTrabajador" (quitado de la obra)
 };
 function marcarEliminado(coleccion, id){ if(id!==undefined) eliminadosLocalmente[coleccion].add(id); }
@@ -1236,7 +1240,7 @@ function marcarEliminado(coleccion, id){ if(id!==undefined) eliminadosLocalmente
 const editadosLocalmente = {
   pagos: new Set(), ordenesCompra: new Set(), proveedores: new Set(),
   stock: new Set(), trabajadores: new Set(), ingresos: new Set(), movimientosFima: new Set(),
-  costosFijos: new Set(), bonos: new Set(),
+  costosFijos: new Set(), bonos: new Set(), horasFecha: new Set(),
   diasJornales: new Set(), // "idDeLaFilaDeJornales|índiceDelDía" (0-6)
   camposObra: new Set(),   // "idDeLaObra|nombreDelCampo"
   asignados: new Set(),    // "idDeLaObra|idDelTrabajador" (asignado a la obra acá)
@@ -1278,7 +1282,7 @@ const vistosEnServidor = {
   obras: new Set(), pagos: new Set(), ordenesCompra: new Set(), proveedores: new Set(),
   stock: new Set(), stockMovimientos: new Set(), trabajadores: new Set(), jornales: new Set(),
   movimientosFima: new Set(), costosFijos: new Set(),
-  documentos: new Set(), ingresos: new Set(), asignados: new Set(), bonos: new Set(), // anidados en cada obra
+  documentos: new Set(), ingresos: new Set(), asignados: new Set(), bonos: new Set(), horasFecha: new Set(), // anidados en cada obra
 };
 const COLECCIONES_PLANAS = ['pagos','ordenesCompra','proveedores','stock','stockMovimientos','trabajadores','movimientosFima','costosFijos'];
 const COLECCIONES_CON_ID = ['obras','jornales',...COLECCIONES_PLANAS];
@@ -1298,6 +1302,7 @@ function idsDeEstado(s){
     (o.ingresosList||[]).forEach(i=>{ if(i && i.id) out.push(['ingresos', i.id]); });
     ((o.jornalesConfig&&o.jornalesConfig.asignados)||[]).forEach(tid=>out.push(['asignados', o.id+'|'+tid]));
     ((o.jornalesConfig&&o.jornalesConfig.bonos)||[]).forEach(b=>{ if(b && b.id) out.push(['bonos', b.id]); });
+    ((o.jornalesConfig&&o.jornalesConfig.horas)||[]).forEach(h=>{ if(h && h.id) out.push(['horasFecha', h.id]); });
   });
   return out;
 }
@@ -1439,6 +1444,8 @@ function mergeObraTrasConflicto(obraLocal, obraServidor){
     viaje: porTrabajador(cfgLocal.viaje, cfgServidor.viaje),
     // Bonos: lista con id, igual que los documentos de la obra.
     bonos: unionPorId(cfgLocal.bonos, cfgServidor.bonos, eliminadosLocalmente.bonos, editadosLocalmente.bonos, vistosEnServidor.bonos),
+    // Horas extra con fecha: lista con id, igual que los bonos.
+    horas: unionPorId(cfgLocal.horas, cfgServidor.horas, eliminadosLocalmente.horasFecha, editadosLocalmente.horasFecha, vistosEnServidor.horasFecha),
   };
   // ingresosList: igual que las demás colecciones planas, un cobro que ya
   // existía en las dos listas (editar monto/fecha de un cobro ya cargado,
@@ -2854,17 +2861,25 @@ function diasDelMes(trabajadorId, mes){
   });
   return res;
 }
-// Horas extra del mes: se cargan como un total por trabajador dentro de
-// cada obra (no por fecha puntual), así que se atribuyen al mes de la
-// fecha de inicio de esa obra.
-function horasExtraDelMes(trabajadorId, mes){
-  let total = 0;
+// Horas extra: cada carga tiene fecha (jornalesConfig.horas: id,
+// trabajadorId, fecha, horas, nota) y se paga en la quincena de esa fecha.
+// Las cargadas antes, como un total suelto por obra sin fecha
+// (jornalesConfig.horasExtra[trabajadorId]), siguen contando en la quincena
+// de la fecha de inicio de la obra, como siempre.
+function horasExtraItems(trabajadorId, mes){
+  const out = [];
   state.obras.forEach(o=>{
-    if(!o.fechaInicio || o.fechaInicio.slice(0,7)!==mes) return;
-    const h = o.jornalesConfig && o.jornalesConfig.horasExtra && o.jornalesConfig.horasExtra[trabajadorId];
-    if(h) total += Number(h)||0;
+    const cfg = o.jornalesConfig || {};
+    const suelto = Number(cfg.horasExtra && cfg.horasExtra[trabajadorId])||0;
+    if(suelto && o.fechaInicio && o.fechaInicio.slice(0,7)===mes) out.push({sinFecha:true, obraId:o.id, fecha:o.fechaInicio, horas:suelto});
+    (cfg.horas||[]).forEach(h=>{
+      if(h && h.trabajadorId===trabajadorId && h.fecha && h.fecha.slice(0,7)===mes) out.push({...h, obraId:o.id, horas:Number(h.horas)||0});
+    });
   });
-  return total;
+  return out.sort((x,y)=>x.fecha.localeCompare(y.fecha));
+}
+function horasExtraDelMes(trabajadorId, mes){
+  return horasExtraItems(trabajadorId, mes).reduce((a,h)=>a+h.horas, 0);
 }
 // El pago es quincenal (1ª quincena por transferencia, 2ª en efectivo).
 // Una ausencia de un trabajador mensual descuenta un monto fijo
@@ -2872,7 +2887,7 @@ function horasExtraDelMes(trabajadorId, mes){
 function quincenaDeFecha(fecha){ return +fecha.slice(8,10)<=15 ? 1 : 2; }
 // Igual que diasDelMes, pero separado por quincena para el desglose de pago.
 function diasDelMesPorQuincena(trabajadorId, mes){
-  const res = { 1:{trabajado:0, ausente:0, justificada:0, motivos:[]}, 2:{trabajado:0, ausente:0, justificada:0, motivos:[]} };
+  const res = { 1:{trabajado:0, ausente:0, justificada:0, motivos:[], fechasAusente:[], fechasJustificada:[]}, 2:{trabajado:0, ausente:0, justificada:0, motivos:[], fechasAusente:[], fechasJustificada:[]} };
   state.jornales.forEach(row=>{
     if(row.trabajadorId!==trabajadorId) return;
     row.dias.forEach((cell,i)=>{
@@ -2882,20 +2897,16 @@ function diasDelMesPorQuincena(trabajadorId, mes){
       const r = res[quincenaDeFecha(fecha)];
       r[cell.estado]++;
       if(cell.estado==='justificada' && cell.motivo) r.motivos.push(cell.motivo);
+      if(cell.estado==='ausente') r.fechasAusente.push(fecha);
+      if(cell.estado==='justificada') r.fechasJustificada.push({fecha, motivo:cell.motivo||''});
     });
   });
+  [1,2].forEach(q=>{ res[q].fechasAusente.sort(); res[q].fechasJustificada.sort((a,b)=>a.fecha.localeCompare(b.fecha)); });
   return res;
 }
-// Las horas extra se cargan como un total por obra (no por día puntual) —
-// se atribuyen a la quincena de la fecha de inicio de esa obra, mismo
-// criterio que ya se usaba para atribuirlas al mes.
 function horasExtraPorQuincena(trabajadorId, mes){
   const res = {1:0, 2:0};
-  state.obras.forEach(o=>{
-    if(!o.fechaInicio || o.fechaInicio.slice(0,7)!==mes) return;
-    const h = o.jornalesConfig && o.jornalesConfig.horasExtra && o.jornalesConfig.horasExtra[trabajadorId];
-    if(h) res[quincenaDeFecha(o.fechaInicio)] += Number(h)||0;
-  });
+  horasExtraItems(trabajadorId, mes).forEach(h=>{ res[quincenaDeFecha(h.fecha)] += h.horas; });
   return res;
 }
 // El extra de viaje, a diferencia de las horas extra, sale de los días ya
@@ -2964,7 +2975,8 @@ function desgloseQuincena(trabajador, mes, q){
   const dias = diasDelMesPorQuincena(trabajador.id, mes)[q];
   const valorDia = porDia ? (+trabajador.valorDia||0) : 0;
   const base = porDia ? dias.trabajado*valorDia : (trabajador.sueldoMensual||0)/2;
-  const horas = horasExtraPorQuincena(trabajador.id, mes)[q];
+  const horasItems = horasExtraItems(trabajador.id, mes).filter(h=>quincenaDeFecha(h.fecha)===q);
+  const horas = horasItems.reduce((a,h)=>a+h.horas, 0);
   const valorHora = valorJornal(trabajador, 'horaExtra');
   const diasViaje = diasViajePorQuincena(trabajador.id, mes)[q];
   const valorViaje = valorJornal(trabajador, 'viaje');
@@ -2983,6 +2995,7 @@ function desgloseQuincena(trabajador, mes, q){
   return {
     porDia, valorDia, base, diasTrabajados: dias.trabajado, ausentes: dias.ausente,
     justificadas: dias.justificada, motivosJustificadas: [...new Set(dias.motivos)], valorAusencia, descuentoAusencias,
+    fechasAusente: dias.fechasAusente, fechasJustificada: dias.fechasJustificada, horasItems,
     topeAusencias: dias.ausente*valorAusencia > base,
     horasExtra: horas, valorHora, montoHorasExtra: horas*valorHora,
     diasViaje, valorViaje, montoViaje: diasViaje*valorViaje,
@@ -3002,14 +3015,19 @@ function jornalesQuincenaTotal(mes, q){
 }
 function desgloseSueldoHtml(t, mes){
   const fila = (txt, monto, signo, cls)=> `<tr${cls?` class="${cls}"`:''}><td>${txt}</td><td class="num">${signo||''}${fmt(monto)}</td></tr>`;
+  const nota = (txt)=> `<tr class="desglose-nota"><td colspan="2" style="color:#6B7573;font-size:12px;padding-left:18px;">${txt}</td></tr>`;
   const bloque = (q)=>{
     const d = desgloseQuincena(t, mes, q);
     const nombreQ = q===1 ? '1ª quincena (1 al 15)' : '2ª quincena (16 a fin de mes)';
     return `<tr class="subtotal-row"><td colspan="2">${nombreQ}</td></tr>
       ${d.porDia ? fila(`Días trabajados (${d.diasTrabajados} × ${fmt(d.valorDia)})`, d.base) : fila('Sueldo de la quincena (mitad del mensual)', d.base)}
       ${d.porDia ? '' : fila(`Días ausentes (${d.ausentes} × ${fmt(d.valorAusencia)})${d.topeAusencias?' — tope: la quincena no baja de $0':''}`, d.descuentoAusencias, '− ')}
-      ${!d.porDia && d.justificadas ? `<tr><td colspan="2" style="color:#6B7573;font-size:12px;">Faltas justificadas: ${d.justificadas}${d.motivosJustificadas.length?' ('+d.motivosJustificadas.join(', ')+')':''} — no descuentan ni afectan el presentismo</td></tr>` : ''}
-      ${fila(`Horas extra (${d.horasExtra} h × ${fmt(d.valorHora)})`, d.montoHorasExtra, '+ ')}
+      ${!d.porDia && d.fechasAusente.length ? nota(`Ausente: ${d.fechasAusente.map(fmtDiaMes).join(', ')}`) : ''}
+      ${!d.porDia && d.justificadas ? nota(`Faltas justificadas (${d.justificadas}): ${d.fechasJustificada.map(j=>fmtDiaMes(j.fecha)+(j.motivo?' — '+escHtml(j.motivo):'')).join(', ')} — no descuentan ni afectan el presentismo`) : ''}
+      ${fila(`Horas extra (${fmtHoras(d.horasExtra)} h × ${fmt(d.valorHora)})`, d.montoHorasExtra, '+ ')}
+      ${d.horasItems.map(h=>nota(h.sinFecha
+        ? `Obra ${getObra(h.obraId)?.code||''}: ${fmtHoras(h.horas)} h cargadas sin fecha (cuentan en el inicio de la obra, ${fmtDiaMes(h.fecha)}) — ${fmt(h.horas*d.valorHora)}`
+        : `${fmtDiaMes(h.fecha)} · obra ${getObra(h.obraId)?.code||''}: ${fmtHoras(h.horas)} h${h.nota?' — '+escHtml(h.nota):''} — ${fmt(h.horas*d.valorHora)}`)).join('')}
       ${fila(`Días de viaje (${d.diasViaje} × ${fmt(d.valorViaje)})`, d.montoViaje, '+ ')}
       ${d.presentismoAplica ? fila(d.presentismo ? 'Presentismo del mes' : `Presentismo del mes — no corresponde (${d.ausentesMes} ausencia${d.ausentesMes===1?'':'s'} en el mes)`, d.presentismo, '+ ') : ''}
       ${d.bonos.map(b=>fila(`Bono obra ${getObra(b.obraId)?.code||''}${b.nota?' — '+b.nota:''}`, Number(b.monto)||0, '+ ')).join('')}
@@ -3025,6 +3043,8 @@ function openModalDetalleSueldo(trabajadorId, mes){
   const t = getTrabajador(trabajadorId); if(!t) return;
   const adelantosMes = state.pagos.filter(p=>esAdelanto(p) && p.trabajadorId===trabajadorId && p.descuentaPeriodo===mes);
   const bonosMes = todosLosBonos().filter(b=>b.trabajadorId===trabajadorId && b.periodo===mes);
+  const horasMes = horasExtraItems(trabajadorId, mes);
+  const valorHora = valorJornal(t, 'horaExtra');
   modalEl.innerHTML = `<h3>Sueldo — ${t.nombre}</h3>
     <div class="modal-sub">${mesLabel(mes)} · ${t.puesto} · ${sueldoTrabajadorTxt(t)}</div>
     <div class="card card-table">${desgloseSueldoHtml(t, mes)}</div>
@@ -3032,12 +3052,117 @@ function openModalDetalleSueldo(trabajadorId, mes){
     <div class="card card-table"><table><thead><tr><th>Fecha</th><th>Quincena</th><th>Medio</th><th class="num">Monto</th><th></th></tr></thead><tbody>
       ${adelantosMes.length ? adelantosMes.map(a=>`<tr><td class="mono">${fmtFecha(a.fechaPago||a.fechaFactura)}</td><td>${Number(a.descuentaQuincena)===1?'1ª':'2ª'}</td><td>${a.formaPago||'—'}</td><td class="num">${fmt(a.monto)}</td><td><span class="link-btn danger" onclick="eliminarAdelanto('${a.id}','${t.id}','${mes}')">Eliminar</span></td></tr>`).join('') : '<tr class="empty-row"><td colspan="5">Sin adelantos este mes</td></tr>'}
     </tbody></table></div>
+    <div class="section-title" style="margin:16px 0 8px;"><h2 style="font-size:13.5px;">Horas extra del mes</h2><span class="link-btn" onclick="openModalHoraExtra('${t.id}',null,null,'mes:${mes}')">+ Horas extra</span></div>
+    <div class="card card-table"><table><thead><tr><th>Fecha</th><th>Obra</th><th class="num">Horas</th><th>Nota</th><th class="num">Monto</th><th></th></tr></thead><tbody>
+      ${horasMes.length ? horasMes.map(h=>`<tr><td class="mono">${h.sinFecha?`Sin fecha <span style="color:var(--muted);font-size:11.5px;">(inicio ${fmtDiaMes(h.fecha)})</span>`:fmtFecha(h.fecha)}</td><td><span class="obra-code">${getObra(h.obraId)?.code||'—'}</span></td><td class="num">${fmtHoras(h.horas)}</td><td>${h.nota?escHtml(h.nota):'—'}</td><td class="num">${fmt(h.horas*valorHora)}</td><td>${h.sinFecha
+        ? `<span class="link-btn" onclick="openModalHorasObra('${h.obraId}','${t.id}','mes:${mes}')">Ver en la obra</span>`
+        : `<span class="link-btn" onclick="openModalHoraExtra('${t.id}','${h.obraId}','${h.id}','mes:${mes}')">Editar</span> · <span class="link-btn danger" onclick="eliminarHoraExtra('${h.obraId}','${h.id}','mes:${mes}')">Eliminar</span>`}</td></tr>`).join('') : '<tr class="empty-row"><td colspan="6">Sin horas extra este mes</td></tr>'}
+    </tbody></table></div>
     <div class="section-title" style="margin:16px 0 8px;"><h2 style="font-size:13.5px;">Bonos / extras por obra que se cobran este mes</h2><span class="link-btn" onclick="openModalBono('${t.id}','${mes}')">+ Bono</span></div>
     <div class="card card-table"><table><thead><tr><th>Obra</th><th>Quincena</th><th>Nota</th><th class="num">Monto</th><th></th></tr></thead><tbody>
       ${bonosMes.length ? bonosMes.map(b=>`<tr><td><span class="obra-code">${getObra(b.obraId)?.code||'—'}</span></td><td>${Number(b.quincena)===1?'1ª':'2ª'}</td><td>${b.nota||'—'}</td><td class="num">${fmt(b.monto)}</td><td><span class="link-btn" onclick="openModalBono('${t.id}','${mes}','${b.obraId}','${b.id}')">Editar</span> · <span class="link-btn danger" onclick="eliminarBono('${b.obraId}','${b.id}','${t.id}','${mes}')">Eliminar</span></td></tr>`).join('') : '<tr class="empty-row"><td colspan="5">Sin bonos este mes</td></tr>'}
     </tbody></table></div>
     <div class="modal-actions"><button class="btn btn-ghost" onclick="closeModal()">Cerrar</button><button class="btn btn-primary" onclick="imprimirDetalleSueldo('${t.id}','${mes}')">⬇ Descargar PDF</button></div>`;
   overlay.classList.add('open');
+}
+// ---- Horas extra con fecha ----
+// Se guardan en la obra (jornalesConfig.horas, lista con id — viaja en
+// jornalesConfigJSON, sin redeploy) y se pagan en la quincena de su fecha.
+// `volver` dice qué ventana reabrir al terminar: 'obra:<obraId>' (la lista
+// de horas de esa obra y persona) o 'mes:<AAAA-MM>' (el detalle de sueldo).
+function volverTrasHoras(volver, trabajadorId){
+  if(volver && volver.startsWith('obra:')) openModalHorasObra(volver.slice(5), trabajadorId, '');
+  else if(volver && volver.startsWith('mes:')) openModalDetalleSueldo(trabajadorId, volver.slice(4));
+  else closeModal();
+}
+function getHoraExtra(obraId, horaId){
+  const o = getObra(obraId);
+  return o ? ((o.jornalesConfig&&o.jornalesConfig.horas)||[]).find(x=>x.id===horaId) : null;
+}
+function openModalHoraExtra(trabajadorId, obraId, horaId, volver){
+  const h = obraId && horaId ? getHoraExtra(obraId, horaId) : null;
+  const trabajadoresOrd = [...state.trabajadores].sort((a,c)=>a.nombre.localeCompare(c.nombre));
+  const tSel = h ? h.trabajadorId : trabajadorId;
+  modalEl.innerHTML = `<h3>${h?'Editar horas extra':'Cargar horas extra'}</h3><div class="modal-sub">Se pagan en la quincena de la fecha que cargues y suman al costo real de Mano de obra de la obra</div>
+    <div class="form-grid">
+      <div class="field"><label>Trabajador</label><select id="f-hx-trab">${trabajadoresOrd.map(t=>`<option value="${t.id}" ${t.id===tSel?'selected':''}>${t.nombre}</option>`).join('')||'<option disabled>No hay personal cargado</option>'}</select></div>
+      <div class="field"><label>Obra</label>${comboHTML('f-hx-obra', opcionesObras(), obraId||null, {placeholder:'Tipeá código o cliente…'})}</div>
+      <div class="field"><label>Fecha</label><input id="f-hx-fecha" type="date" value="${h?h.fecha:today()}"></div>
+      <div class="field"><label>Horas</label><input id="f-hx-horas" class="mono-in" type="number" step="0.5" min="0" value="${h?h.horas:''}"></div>
+      <div class="field span2"><label>Nota (opcional)</label><input id="f-hx-nota" placeholder="Ej: terminación de techo" value="${h?escAttr(h.nota||''):''}"></div>
+    </div>
+    <div class="modal-actions"><button class="btn btn-ghost" onclick="volverTrasHoras('${volver||''}','${tSel||''}')">Cancelar</button><button class="btn btn-primary" onclick="submitHoraExtra('${h?obraId:''}','${h?horaId:''}','${volver||''}')">${h?'Guardar cambios':'Cargar horas'}</button></div>`;
+  overlay.classList.add('open');
+}
+function submitHoraExtra(obraIdEdit, horaId, volver){
+  const t = getTrabajador(document.getElementById('f-hx-trab').value);
+  if(!t){ alert('Elegí un trabajador.'); return; }
+  const obra = getObra(document.getElementById('f-hx-obra').value);
+  if(!obra){ alert('Elegí la obra de las horas extra.'); return; }
+  const fecha = document.getElementById('f-hx-fecha').value;
+  if(!fecha){ alert('Cargá la fecha en que se hicieron las horas extra.'); return; }
+  const horas = r2(+document.getElementById('f-hx-horas').value||0);
+  if(horas<=0){ alert('Ingresá la cantidad de horas.'); return; }
+  const datos = {trabajadorId:t.id, fecha, horas, nota: document.getElementById('f-hx-nota').value.trim()};
+  const vieja = obraIdEdit ? getObra(obraIdEdit) : null;
+  const existente = vieja && horaId ? getHoraExtra(obraIdEdit, horaId) : null;
+  if(existente && vieja.id===obra.id){
+    Object.assign(existente, datos); marcarEditado('horasFecha', existente.id);
+  } else {
+    // Cambio de obra: se borra de la vieja y se crea con id nuevo en la
+    // nueva (el registro de borrados es por id).
+    if(existente){ marcarEliminado('horasFecha', existente.id); vieja.jornalesConfig.horas = vieja.jornalesConfig.horas.filter(x=>x.id!==existente.id); }
+    const cfg = obra.jornalesConfig = obra.jornalesConfig || {asignados:[], horasExtra:{}, viaje:{}};
+    cfg.horas = cfg.horas || [];
+    cfg.horas.push({id:newId('hx'), ...datos});
+  }
+  renderAll(); toast('Horas extra guardadas');
+  // Si venía de la lista de una obra y se cambió la obra, se vuelve a la nueva.
+  volverTrasHoras(volver && volver.startsWith('obra:') ? 'obra:'+obra.id : volver, t.id);
+}
+function eliminarHoraExtra(obraId, horaId, volver){
+  const o = getObra(obraId); const h = getHoraExtra(obraId, horaId); if(!h) return;
+  if(!confirm(`¿Eliminar ${fmtHoras(h.horas)} h extra del ${fmtFecha(h.fecha)} (obra ${o.code})?`)) return;
+  marcarEliminado('horasFecha', horaId);
+  o.jornalesConfig.horas = o.jornalesConfig.horas.filter(x=>x.id!==horaId);
+  renderAll();
+  volverTrasHoras(volver, h.trabajadorId);
+}
+// Lista de horas extra de una persona en una obra (todas las fechas), desde
+// el cuadro de jornales de la obra. Incluye las cargadas antes sin fecha.
+function openModalHorasObra(obraId, trabajadorId, volver){
+  const o = getObra(obraId); const t = getTrabajador(trabajadorId); if(!o || !t) return;
+  const cfg = o.jornalesConfig || {};
+  const sinFecha = Number(cfg.horasExtra && cfg.horasExtra[trabajadorId])||0;
+  const lista = ((cfg.horas)||[]).filter(h=>h.trabajadorId===trabajadorId).sort((a,b)=>a.fecha.localeCompare(b.fecha));
+  const valorHora = valorJornal(t, 'horaExtra');
+  const total = sinFecha + lista.reduce((a,h)=>a+(Number(h.horas)||0),0);
+  const aca = 'obra:'+o.id;
+  modalEl.innerHTML = `<h3>Horas extra — ${t.nombre}</h3>
+    <div class="modal-sub">Obra ${o.code} · ${fmtHoras(total)} h en total · ${fmt(valorHora)} por hora</div>
+    <div class="card card-table"><table><thead><tr><th>Fecha</th><th class="num">Horas</th><th>Nota</th><th>Se paga en</th><th class="num">Monto</th><th></th></tr></thead><tbody>
+      ${sinFecha ? `<tr><td>Sin fecha <span style="color:var(--muted);font-size:11.5px;">(cargadas antes)</span></td><td class="num">${fmtHoras(sinFecha)}</td><td>—</td><td>${o.fechaInicio?`${quincenaDeFecha(o.fechaInicio)===1?'1ª':'2ª'} quincena de ${mesLabel(o.fechaInicio.slice(0,7))} (inicio de la obra)`:'—'}</td><td class="num">${fmt(sinFecha*valorHora)}</td><td><span class="link-btn" onclick="editarHorasSinFecha('${o.id}','${t.id}')">Editar</span> · <span class="link-btn danger" onclick="eliminarHorasSinFecha('${o.id}','${t.id}')">Eliminar</span></td></tr>` : ''}
+      ${lista.map(h=>`<tr><td class="mono">${fmtFecha(h.fecha)}</td><td class="num">${fmtHoras(h.horas)}</td><td>${h.nota?escHtml(h.nota):'—'}</td><td>${quincenaDeFecha(h.fecha)===1?'1ª':'2ª'} quincena de ${mesLabel(h.fecha.slice(0,7))}</td><td class="num">${fmt((Number(h.horas)||0)*valorHora)}</td><td><span class="link-btn" onclick="openModalHoraExtra('${t.id}','${o.id}','${h.id}','${aca}')">Editar</span> · <span class="link-btn danger" onclick="eliminarHoraExtra('${o.id}','${h.id}','${aca}')">Eliminar</span></td></tr>`).join('')}
+      ${!sinFecha && !lista.length ? '<tr class="empty-row"><td colspan="6">Sin horas extra cargadas en esta obra</td></tr>' : ''}
+    </tbody></table></div>
+    ${sinFecha ? `<div style="color:#6B7573;font-size:12px;margin-top:8px;">Las horas "sin fecha" se pagan en la quincena del inicio de la obra. Si algunas son de otra fecha, bajá ese número con Editar y cargalas con su fecha en "+ Cargar horas".</div>` : ''}
+    <div class="modal-actions"><button class="btn btn-ghost" onclick="${volver?`volverTrasHoras('${volver}','${t.id}')`:'closeModal()'}">${volver?'Volver':'Cerrar'}</button><button class="btn btn-primary" onclick="openModalHoraExtra('${t.id}','${o.id}',null,'${aca}')">+ Cargar horas</button></div>`;
+  overlay.classList.add('open');
+}
+function editarHorasSinFecha(obraId, trabajadorId){
+  const o = getObra(obraId); if(!o) return;
+  const actual = Number(o.jornalesConfig && o.jornalesConfig.horasExtra && o.jornalesConfig.horasExtra[trabajadorId])||0;
+  const r = prompt('Horas extra sin fecha (las que quedan en la quincena del inicio de la obra):', String(actual));
+  if(r===null) return;
+  const v = +String(r).replace(',','.');
+  if(isNaN(v) || v<0){ alert('Ingresá un número de horas válido.'); return; }
+  setHorasExtraObra(obraId, trabajadorId, v);
+  openModalHorasObra(obraId, trabajadorId, '');
+}
+function eliminarHorasSinFecha(obraId, trabajadorId){
+  if(!confirm('¿Eliminar las horas extra cargadas sin fecha en esta obra?')) return;
+  setHorasExtraObra(obraId, trabajadorId, 0);
+  openModalHorasObra(obraId, trabajadorId, '');
 }
 // Alta / edición de un bono. Si al editar se cambia la obra, se borra de la
 // obra vieja y se crea con un id nuevo en la nueva (el registro de borrados
@@ -3285,6 +3410,8 @@ function eliminarTrabajador(id){
     if(o.jornalesConfig.viaje) delete o.jornalesConfig.viaje[id];
     (o.jornalesConfig.bonos||[]).forEach(b=>{ if(b.trabajadorId===id) marcarEliminado('bonos', b.id); });
     if(o.jornalesConfig.bonos) o.jornalesConfig.bonos = o.jornalesConfig.bonos.filter(b=>b.trabajadorId!==id);
+    (o.jornalesConfig.horas||[]).forEach(h=>{ if(h.trabajadorId===id) marcarEliminado('horasFecha', h.id); });
+    if(o.jornalesConfig.horas) o.jornalesConfig.horas = o.jornalesConfig.horas.filter(h=>h.trabajadorId!==id);
     eliminadosLocalmente.asignados.add(o.id+'|'+id);
     editadosLocalmente.asignados.delete(o.id+'|'+id);
     editadosLocalmente.jornalesCfg.add(o.id+'|'+id);
@@ -3332,6 +3459,7 @@ function obraJornalesCostoReal(obra){
   });
   const horasExtra = (obra.jornalesConfig && obra.jornalesConfig.horasExtra) || {};
   Object.entries(horasExtra).forEach(([tid,h])=>{ total += (Number(h)||0) * valorJornal(getTrabajador(tid), 'horaExtra'); });
+  ((obra.jornalesConfig && obra.jornalesConfig.horas) || []).forEach(h=>{ total += (Number(h.horas)||0) * valorJornal(getTrabajador(h.trabajadorId), 'horaExtra'); });
   ((obra.jornalesConfig && obra.jornalesConfig.bonos) || []).forEach(b=>{ total += Number(b.monto)||0; });
   return total;
 }
@@ -3368,6 +3496,8 @@ function quitarTrabajadorObra(obraId, trabajadorId){
   o.jornalesConfig.asignados = (o.jornalesConfig.asignados||[]).filter(id=>id!==trabajadorId);
   if(o.jornalesConfig.horasExtra) delete o.jornalesConfig.horasExtra[trabajadorId];
   if(o.jornalesConfig.viaje) delete o.jornalesConfig.viaje[trabajadorId];
+  (o.jornalesConfig.horas||[]).forEach(h=>{ if(h.trabajadorId===trabajadorId) marcarEliminado('horasFecha', h.id); });
+  if(o.jornalesConfig.horas) o.jornalesConfig.horas = o.jornalesConfig.horas.filter(h=>h.trabajadorId!==trabajadorId);
   eliminadosLocalmente.asignados.add(obraId+'|'+trabajadorId);
   editadosLocalmente.asignados.delete(obraId+'|'+trabajadorId);
   editadosLocalmente.jornalesCfg.add(obraId+'|'+trabajadorId);
@@ -3421,9 +3551,9 @@ function renderObraJornalesCard(o){
     }).join('');
     const trabajados = row.dias.filter(c=>c.estado==='trabajado'&&c.obraId===o.id).length;
     const ausentes = row.dias.filter(c=>c.estado==='ausente').length;
-    const horasExtra = cfg.horasExtra[tid] || 0;
+    const horasExtra = (Number(cfg.horasExtra && cfg.horasExtra[tid])||0) + (cfg.horas||[]).filter(h=>h.trabajadorId===tid).reduce((a,h)=>a+(Number(h.horas)||0),0);
     const esViaje = !!cfg.viaje[tid];
-    return `<tr><td style="font-weight:600;">${t.nombre}</td><td>${t.puesto}</td>${dayCells}<td class="num">${trabajados}</td><td class="num">${ausentes}</td><td><input class="cell-input mono-in" type="number" step="0.01" min="0" style="width:80px;" value="${horasExtra}" onchange="setHorasExtraObra('${o.id}','${tid}',this.value)"></td><td style="text-align:center;"><input type="checkbox" title="Suma ${fmt(valorJornal(t,'viaje'))} por cada día trabajado en esta obra" ${esViaje?'checked':''} onchange="setViajeObra('${o.id}','${tid}',this.checked)"></td><td><span class="link-btn danger" onclick="quitarTrabajadorObra('${o.id}','${tid}')">Quitar</span></td></tr>`;
+    return `<tr><td style="font-weight:600;">${t.nombre}</td><td>${t.puesto}</td>${dayCells}<td class="num">${trabajados}</td><td class="num">${ausentes}</td><td style="white-space:nowrap;"><span class="mono">${fmtHoras(horasExtra)} h</span> · <span class="link-btn" onclick="openModalHorasObra('${o.id}','${tid}','')">Cargar / ver</span></td><td style="text-align:center;"><input type="checkbox" title="Suma ${fmt(valorJornal(t,'viaje'))} por cada día trabajado en esta obra" ${esViaje?'checked':''} onchange="setViajeObra('${o.id}','${tid}',this.checked)"></td><td><span class="link-btn danger" onclick="quitarTrabajadorObra('${o.id}','${tid}')">Quitar</span></td></tr>`;
   }).join('');
   return `
     <div class="section-title"><h2>Jornales de la obra</h2><span class="hint">Se ve también en Jornales, con el número de esta obra</span></div>
