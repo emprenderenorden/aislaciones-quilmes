@@ -1974,7 +1974,7 @@ const cobroRetTotal = (i)=> RETENCIONES_COBRO.reduce((a,[k])=>a + cobroRet(i,k),
 const cobroCancelado = (i)=> (+i.monto||0) + cobroRetTotal(i);
 const obraCobradoCancelado = (o)=> (o.ingresosList||[]).reduce((a,i)=>a + cobroCancelado(i), 0);
 const obraRetenciones = (o, k)=> (o.ingresosList||[]).reduce((a,i)=>a + cobroRet(i,k), 0);
-const pagoPercepciones = (p)=> (+p.percepcionIva||0) + (+p.percepcionIibb||0);
+const pagoPercepciones = (p)=> (+p.percepcionIva||0) + (+p.percepcionIibb||0) + (+p.percepcionGanancias||0);
 const pagosDeObra = (o)=> state.pagos.filter(p=>p.tipo==='obra' && p.obraId===o.id);
 const obraIvaPct = (o)=> ((o && o.presupuestoDetalle) || {}).ivaPct ?? 21;
 const obraPercepciones = (o, campo)=> pagosDeObra(o).reduce((a,p)=>a + (+p[campo]||0), 0);
@@ -2082,7 +2082,8 @@ function obraCuadroIva(o){
   const percIibb = obraPercepciones(o,'percepcionIibb');
   const saldoIibb = er.iibb - retIibb - percIibb;
   const retGanancias = obraRetenciones(o,'ganancias');
-  return { er, debito, credito, retIva, percIva, saldoIva, iibb:er.iibb, retIibb, percIibb, saldoIibb, retGanancias };
+  const percGanancias = obraPercepciones(o,'percepcionGanancias');
+  return { er, debito, credito, retIva, percIva, saldoIva, iibb:er.iibb, retIibb, percIibb, saldoIibb, retGanancias, percGanancias };
 }
 // Planilla de Pagos de la obra: para que el tesorero sepa qué plata de lo
 // cobrado de esta obra tiene que guardar para cada pago FUTURO. Arriba:
@@ -2443,7 +2444,7 @@ function renderObraCuadroIvaCard(o){
         ${fila('Retenciones de IIBB sufridas en los cobros', c.retIibb, true)}
         ${fila('Percepciones de IIBB en las compras', c.percIibb, true)}
         ${saldoFila('IIBB a pagar', c.saldoIibb)}
-        ${c.retGanancias>=MEDIO_CENTAVO ? seccion('Ganancias')+fila('Retenciones de Ganancias sufridas (a cuenta del impuesto de la empresa)', c.retGanancias) : ''}
+        ${(c.retGanancias>=MEDIO_CENTAVO || c.percGanancias>=MEDIO_CENTAVO) ? seccion('Ganancias (a cuenta del impuesto de la empresa)')+fila('Retenciones de Ganancias sufridas en los cobros', c.retGanancias)+fila('Percepciones de Ganancias en las compras', c.percGanancias) : ''}
       </tbody>
     </table></div>`;
 }
@@ -5650,6 +5651,7 @@ function openModalCompra(preselectObraId, editId, preselectTipo){
       <div class="field checkbox span2" id="wrap-iva"><input type="checkbox" id="f-iva" onchange="previewCompraMonto()" ${editing&&editing.ivaAplica?'checked':''}><label>Aplica IVA (21%)</label></div>
       <div class="field" id="wrap-percep-iva"><label>Percepción de IVA en la factura ($)</label><input id="f-percep-iva" class="mono-in" type="number" step="0.01" min="0" value="${editing?(+editing.percepcionIva||0):0}" oninput="previewCompraMonto()"></div>
       <div class="field" id="wrap-percep-iibb"><label>Percepción de IIBB en la factura ($)</label><input id="f-percep-iibb" class="mono-in" type="number" step="0.01" min="0" value="${editing?(+editing.percepcionIibb||0):0}" oninput="previewCompraMonto()"></div>
+      <div class="field" id="wrap-percep-gan"><label>Percepción de Ganancias en la factura ($)</label><input id="f-percep-gan" class="mono-in" type="number" step="0.01" min="0" value="${editing?(+editing.percepcionGanancias||0):0}" oninput="previewCompraMonto()"></div>
       <div class="field" id="wrap-forma"><label>Medio de pago</label><select id="f-forma" onchange="onMedioPagoChange()">
         <option ${medioActual==='A definir'?'selected':''}>A definir</option>
         <option ${medioActual==='Transferencia'?'selected':''}>Transferencia</option>
@@ -5688,7 +5690,7 @@ function onCategoriaChange(){
 }
 function onUsoStockChange(){
   const usoStock = document.getElementById('f-usostock').checked;
-  ['wrap-unitario','wrap-iva','wrap-percep-iva','wrap-percep-iibb','wrap-forma','wrap-sinfecha','wrap-proveedor','wrap-factura','wrap-fecha-factura','wrap-numero-oc'].forEach(id=>document.getElementById(id).classList.toggle('hidden', usoStock));
+  ['wrap-unitario','wrap-iva','wrap-percep-iva','wrap-percep-iibb','wrap-percep-gan','wrap-forma','wrap-sinfecha','wrap-proveedor','wrap-factura','wrap-fecha-factura','wrap-numero-oc'].forEach(id=>document.getElementById(id).classList.toggle('hidden', usoStock));
   document.getElementById('wrap-fecha').classList.toggle('hidden', usoStock || document.getElementById('f-sinfecha').checked);
   document.getElementById('wrap-proveedor-nuevo').classList.toggle('hidden', usoStock || document.getElementById('f-proveedor').value!=='__nuevo__');
   document.getElementById('wrap-stock-material').classList.toggle('hidden', !usoStock);
@@ -5713,7 +5715,7 @@ function previewCompraMonto(){
   }
   const uni=+document.getElementById('f-unitario').value||0;
   const base=cant*uni; const iva = document.getElementById('f-iva').checked? base*0.21:0;
-  const perc = (+document.getElementById('f-percep-iva')?.value||0) + (+document.getElementById('f-percep-iibb')?.value||0);
+  const perc = (+document.getElementById('f-percep-iva')?.value||0) + (+document.getElementById('f-percep-iibb')?.value||0) + (+document.getElementById('f-percep-gan')?.value||0);
   document.getElementById('compra-preview').textContent = `Subtotal: ${fmt(base)}  +  IVA: ${fmt(iva)}${perc?`  +  Percepciones: ${fmt(perc)}`:''}  =  Total: ${fmt(base+iva+perc)}`;
 }
 // El consumo de stock cargado en una obra ("Usar de stock" al registrar un
@@ -5761,7 +5763,8 @@ function submitCompra(editId){
   // parte del total a pagar, pero no son costo (son a cuenta de impuestos).
   const percepcionIva = Math.max(0, +document.getElementById('f-percep-iva').value||0);
   const percepcionIibb = Math.max(0, +document.getElementById('f-percep-iibb').value||0);
-  const monto = cantidad*unitario*(ivaAplica?1.21:1) + percepcionIva + percepcionIibb;
+  const percepcionGanancias = Math.max(0, +(document.getElementById('f-percep-gan')||{}).value||0);
+  const monto = cantidad*unitario*(ivaAplica?1.21:1) + percepcionIva + percepcionIibb + percepcionGanancias;
   const proveedorId = resolveProveedorId();
   const numeroFactura = document.getElementById('f-factura').value.trim() || null;
   const numeroOC = document.getElementById('f-numero-oc').value.trim() || null;
@@ -5787,14 +5790,14 @@ function submitCompra(editId){
     // que no tenía nada que ver con eso.
     const fechaCambio = fechaPago!==p.fechaPago || formaPago!==p.formaPago;
     const compromisoDesactualizado = (p.pagosRealizados||[]).some(x=>x.aplicado===false && x.monto!==monto);
-    Object.assign(p, {tipo, obraId, categoria, concepto, cantidad, unitario, ivaAplica, percepcionIva, percepcionIibb, monto, proveedorId, numeroFactura, numeroOC, fechaFactura, formaPago, fechaPago});
+    Object.assign(p, {tipo, obraId, categoria, concepto, cantidad, unitario, ivaAplica, percepcionIva, percepcionIibb, percepcionGanancias, monto, proveedorId, numeroFactura, numeroOC, fechaFactura, formaPago, fechaPago});
     if(fondo) p.origenFondo = fondo;
     marcarEditado('pagos', editId);
     if(!yaHayPagoReal && (fechaCambio || compromisoDesactualizado)) aplicarCompromisoDePago(p, fechaPago, formaPago, fondo);
     if(obraAnteriorId){ const oAnterior=getObra(obraAnteriorId); if(oAnterior) recomputeObraReal(oAnterior); }
     if(tipo==='obra' && obraId && obraId!==obraAnteriorId){ const o=getObra(obraId); if(o) recomputeObraReal(o); }
   } else {
-    const p = {id:newId('p'), tipo, obraId, categoria, concepto, cantidad, unitario, ivaAplica, percepcionIva, percepcionIibb, monto, proveedorId, numeroFactura, numeroOC, fechaFactura, formaPago, fechaPago, origenFondo:fondo, pagosRealizados:[]};
+    const p = {id:newId('p'), tipo, obraId, categoria, concepto, cantidad, unitario, ivaAplica, percepcionIva, percepcionIibb, percepcionGanancias, monto, proveedorId, numeroFactura, numeroOC, fechaFactura, formaPago, fechaPago, origenFondo:fondo, pagosRealizados:[]};
     state.pagos.push(p);
     aplicarCompromisoDePago(p, fechaPago, formaPago, fondo);
     if(tipo==='obra'){ const o=getObra(obraId); if(o) recomputeObraReal(o); }
@@ -6234,7 +6237,7 @@ function obraIibbRatio(o){
 }
 function estadoVacio(mes){
   return {mes, ventasTotales:0, ivaDebito:0, ventasNetas:0, costos:{materiaPrima:0, manoObra:0, logistica:0, estadia:0, otros:0},
-    sueldos:0, fijos:0, variables:0, iibb:0, baseDebCred:0, retIva:0, retIibb:0, retGanancias:0, ivaCredito:0, percIva:0, percIibb:0,
+    sueldos:0, fijos:0, variables:0, iibb:0, baseDebCred:0, retIva:0, retIibb:0, retGanancias:0, ivaCredito:0, percIva:0, percIibb:0, percGanancias:0,
     entradas:{}, salidas:{obra:0, sueldos:0, fijos:0, variables:0, stock:0, impuestos:0}, pagadoImp:{iva:0, iibb:0, ganancias:0}, aportesFima:0, cobros:0};
 }
 function estadoResultadosMes(mes){
@@ -6277,7 +6280,7 @@ function estadoResultadosMes(mes){
   (state.stockMovimientos||[]).forEach(m=>{ if(m.tipo==='consumo' && enMes(m.fecha)) x.costos.materiaPrima += +m.monto||0; });
   state.pagos.forEach(p=>{
     if(esPagoImpuesto(p) || !enMes(pagoFechaFiscal(p))) return;
-    x.ivaCredito += pagoIvaMonto(p); x.percIva += +p.percepcionIva||0; x.percIibb += +p.percepcionIibb||0;
+    x.ivaCredito += pagoIvaMonto(p); x.percIva += +p.percepcionIva||0; x.percIibb += +p.percepcionIibb||0; x.percGanancias += +p.percepcionGanancias||0;
   });
   fimaAportes().forEach(m=>{ if(enMes(m.fecha)) x.aportesFima += +m.monto||0; });
   return derivarEstado(x);
@@ -6310,7 +6313,7 @@ function derivarEstado(x){
   x.flujoNeto = x.totalEntradas - x.totalSalidas;
   x.saldoIva = x.ivaDebito - x.ivaCredito - x.retIva - x.percIva;
   x.saldoIibb = x.iibb - x.retIibb - x.percIibb;
-  x.saldoGanancias = x.ganancias - x.retGanancias;
+  x.saldoGanancias = x.ganancias - x.retGanancias - x.percGanancias;
   x.pagadoImpTotal = x.pagadoImp.iva + x.pagadoImp.iibb + x.pagadoImp.ganancias;
   const v = x.ventasNetas;
   x.margenBrutoPct = v>MEDIO_CENTAVO ? x.margenBruto/v : null;
@@ -6383,6 +6386,7 @@ function filasImpuestos(){
     {sec:'Ganancias'},
     {l:'Impuesto a las ganancias estimado', f:x=>x.ganancias, t:'neutro', ind:true},
     {l:'− Retenciones de Ganancias sufridas', f:x=>x.retGanancias, t:'neutro', ind:true},
+    {l:'− Percepciones de Ganancias en las compras', f:x=>x.percGanancias, t:'neutro', ind:true},
     {l:'Ganancias a pagar (estimado)', f:x=>x.saldoGanancias, t:'cost', sub:true},
     {sec:'Otros'},
     {l:'Impuesto a los débitos y créditos', f:x=>x.debCred, t:'cost', ind:true},

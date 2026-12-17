@@ -275,6 +275,7 @@ function readState_() {
     const pc = parseJsonField_(pagosPercepRaw_[i], {}) || {};
     if (pc.percepcionIva) p.percepcionIva = Number(pc.percepcionIva) || 0;
     if (pc.percepcionIibb) p.percepcionIibb = Number(pc.percepcionIibb) || 0;
+    if (pc.percepcionGanancias) p.percepcionGanancias = Number(pc.percepcionGanancias) || 0;
   });
 
   const ordenesCompra = sheetToRows_(ss.getSheetByName(SHEET_NAMES.ordenesCompra), SCHEMAS.ordenesCompra).map(r => ({
@@ -379,8 +380,8 @@ function writeState_(state) {
     p.monto, p.proveedorId, p.numeroFactura, p.fechaFactura, p.formaPago, p.fechaPago,
     p.numeroOC || '', p.origenFondo || '', JSON.stringify(p.pagosRealizados || []),
     vinculoPagoJSON_(p),
-    (p.percepcionIva !== undefined || p.percepcionIibb !== undefined)
-      ? JSON.stringify({ percepcionIva: Number(p.percepcionIva) || 0, percepcionIibb: Number(p.percepcionIibb) || 0 })
+    (p.percepcionIva !== undefined || p.percepcionIibb !== undefined || p.percepcionGanancias !== undefined)
+      ? JSON.stringify({ percepcionIva: Number(p.percepcionIva) || 0, percepcionIibb: Number(p.percepcionIibb) || 0, percepcionGanancias: Number(p.percepcionGanancias) || 0 })
       : (percepPrevias[p.id] || ''),
   ]);
 

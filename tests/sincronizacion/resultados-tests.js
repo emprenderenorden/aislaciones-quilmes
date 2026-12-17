@@ -45,7 +45,7 @@ function sembrar(){
     pg('q3','fijo','sueldo',300000,false,'Transferencia','2025-03-15'),
     pg('q4','fijo','alquiler',200000,false,'Transferencia','2025-03-16'),
     pg('q5','variable','herramientas',61000,true,'Transferencia','2025-03-17',{percepcionIva:500}),
-    pg('q6','stock','stock',80000,false,'Transferencia','2025-03-18'),
+    pg('q6','stock','stock',80000,false,'Transferencia','2025-03-18',{percepcionGanancias:700}),
     pg('q7','fijo','pagoIva',90000,false,'Transferencia','2025-03-19'),
   );
   state.stockMovimientos.push({id:'sm-r1', fecha:'2025-03-07', tipo:'consumo', stockId:'nada', cantidad:1, obraId:'r1', monto:40000});
@@ -75,6 +75,7 @@ function sembrar(){
     ok(cerca(x.totalEntradas,1271000) && cerca(x.totalSalidas,902000) && cerca(x.flujoNeto,369000) && cerca(viejo,x.flujoNeto), 'flujo: entró 1.271.000, salió 902.000, neto 369.000 (igual al resultado de caja de antes)');
     ok(cerca(x.aportesFima,100000), 'aporte a FIMA informativo: 100.000');
     ok(cerca(x.saldoIva, ivaD-21000-10500-20000-500) && cerca(x.saldoIibb, iibb-30000), 'saldo de IVA = débito − crédito − retención − percepción; IIBB − retención');
+    ok(cerca(x.percGanancias,700) && cerca(x.saldoGanancias, gan-700), 'percepción de Ganancias de una compra: se descuenta de Ganancias a pagar');
     ok(cerca(x.margenNetoPct, neto/vn) && cerca(x.puntoEquilibrio, 200000/((margen-50000-iibb-dc)/vn)), 'indicadores: margen neto y punto de equilibrio');
     await A.evaluate(()=>{ showView('resultados'); document.getElementById('res-mes').value='2025-03'; renderResultados(); });
     const t=await A.textContent('#view-resultados');

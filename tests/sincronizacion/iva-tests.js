@@ -74,10 +74,11 @@ const esperarGuardado=async p=>{ await p.waitForTimeout(1200); await p.waitForFu
     // Percepciones en un gasto nuevo, desde el formulario
     await A.evaluate(()=>openModalCompra('x790'));
     await A.fill('#f-concepto','Lana con percepciones'); await A.fill('#f-cantidad','1'); await A.fill('#f-unitario','1000');
-    await A.check('#f-iva'); await A.fill('#f-percep-iva','30'); await A.fill('#f-percep-iibb','20');
+    await A.check('#f-iva'); await A.fill('#f-percep-iva','30'); await A.fill('#f-percep-iibb','20'); await A.fill('#f-percep-gan','15');
     await A.click('#modal-content .modal-actions button.btn-primary');
-    const gp=await A.evaluate(()=>{ const p=state.pagos.find(x=>x.concepto==='Lana con percepciones'); return {m:p.monto,iva:pagoIvaMonto(p),pi:p.percepcionIva}; });
-    ok(cerca(gp.m,1260) && cerca(gp.iva,210) && gp.pi===30, 'gasto con percepciones: total 1.260, IVA 210, percepción de IVA 30');
+    const gp=await A.evaluate(()=>{ const p=state.pagos.find(x=>x.concepto==='Lana con percepciones'); return {m:p.monto,iva:pagoIvaMonto(p),pi:p.percepcionIva,pg:p.percepcionGanancias,pgo:obraCuadroIva(getObra('x790')).percGanancias}; });
+    ok(cerca(gp.m,1275) && cerca(gp.iva,210) && gp.pi===30 && gp.pg===15, 'gasto con percepciones: total 1.275, IVA 210, percepción de IVA 30 y de Ganancias 15');
+    ok(cerca(gp.pgo,15), 'el cuadro de IVA de la obra muestra la percepción de Ganancias');
     const er2=await A.evaluate(()=>obraEstadoResultados(getObra('x790')).costos.materiaPrima);
     ok(cerca(er2,5600399.34), 'al costo sin IVA solo suma el neto (1.000)');
     await esperarGuardado(A);
@@ -86,7 +87,7 @@ const esperarGuardado=async p=>{ await p.waitForTimeout(1200); await p.waitForFu
     ok(o.impuestosReal && o.impuestosReal.iibb.valor===3, 'el IIBB editado quedó guardado en la planilla');
     ok(o.ingresosList[0].retenciones && o.ingresosList[0].retenciones.iva===150000, 'las retenciones del cobro quedaron guardadas');
     const pgs=s.pagos.find(x=>x.concepto==='Lana con percepciones');
-    ok(pgs && pgs.percepcionIva===30 && pgs.percepcionIibb===20, 'las percepciones del gasto quedaron guardadas');
+    ok(pgs && pgs.percepcionIva===30 && pgs.percepcionIibb===20 && pgs.percepcionGanancias===15, 'las percepciones del gasto (IVA, IIBB y Ganancias) quedaron guardadas');
     const B=await tab(b);
     ok(await B.evaluate(()=>Math.abs(obraEstadoResultados(getObra('x790')).gananciaNeta-(4637791.23-1000))<0.02), 'otra pestaña recién abierta calcula lo mismo');
     // Presupuesto: al reabrirlo conserva el 5% con el que se guardó

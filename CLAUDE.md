@@ -81,8 +81,8 @@ pegarlo y crear una nueva versión):
 
 - [ ] `obras`: columna `impuestosRealJSON` (IIBB e impuesto a los débitos y
       créditos editados en la obra real) y `pagos`: columna
-      `percepcionesJSON` (percepciones de IVA e IIBB de cada factura de
-      compra). Ver "estado de resultados sin IVA" en el registro de abajo.
+      `percepcionesJSON` (percepciones de IVA, IIBB y Ganancias de cada
+      factura de compra). Ver "estado de resultados sin IVA" en el registro de abajo.
 - [ ] `DatosEmpresa`: columna `impuestosConfigJSON` (alícuota de Ganancias
       estimado e impuesto a los débitos y créditos de Resultados). Ver
       "Resultados y Resumen anual" en el registro de abajo.
@@ -1773,3 +1773,12 @@ principio de `backend-AppsScript.gs`).
     los meses; a 390px sin desborde. `sync-tests.js`, `funciones-tests.js`
     (ajustado: el detalle de egresos ahora está plegado) e `iva-tests.js`
     siguen pasando.
+- **Nuevo (17/12): percepciones de Ganancias en los gastos.** Tercer campo
+  "Percepción de Ganancias en la factura" en Registrar gasto
+  (`percepcionGanancias`), igual que las de IVA e IIBB: suma al total de la
+  factura (`monto`) pero no al costo (`pagoPercepciones`). Se descuenta de
+  "Ganancias a pagar (estimado)" en Resultados / Resumen anual y aparece en
+  el cuadro de IVA de la obra (sección Ganancias, a cuenta del impuesto de
+  la empresa). Viaja dentro de `percepcionesJSON` (mismo redeploy
+  pendiente). Probado en `iva-tests.js` (formulario, cuadro de la obra,
+  guardado) y `resultados-tests.js` (se descuenta de Ganancias a pagar).
