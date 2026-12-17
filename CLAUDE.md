@@ -83,6 +83,9 @@ pegarlo y crear una nueva versión):
       créditos editados en la obra real) y `pagos`: columna
       `percepcionesJSON` (percepciones de IVA e IIBB de cada factura de
       compra). Ver "estado de resultados sin IVA" en el registro de abajo.
+- [ ] `DatosEmpresa`: columna `impuestosConfigJSON` (alícuota de Ganancias
+      estimado e impuesto a los débitos y créditos de Resultados). Ver
+      "Resultados y Resumen anual" en el registro de abajo.
 
 Al volver a desplegar, recordar
 cambiar `SECRET` por la clave real (el repo tiene el placeholder) y hacer
@@ -1710,3 +1713,63 @@ principio de `backend-AppsScript.gs`).
     cuadro de IVA y Planilla; gasto con percepciones; persistencia y otra
     pestaña; reabrir el presupuesto conserva el 5%. A 390px sin desborde.
     `sync-tests.js` y `funciones-tests.js` siguen pasando.
+- **Nuevo (17/12): Resultados y Resumen anual con la misma lógica que la
+  obra.** Antes el "Resultado del mes" era cobros con IVA − pagos con IVA
+  (el IVA quedaba adentro y no se contaban IIBB ni débitos/créditos), y el
+  reporte de IVA suponía siempre 21% sin retenciones ni percepciones.
+  - **Resultados (mes)**, en cuatro cuadros, solo con el mes elegido (a
+    pedido del dueño: para comparar meses está el Resumen anual):
+    1. **Estado de resultados** (sin IVA, por fecha de cobro y de pago):
+       Ventas totales (con IVA) − IVA débito = Ventas netas − costo de las
+       obras (gastos de obra sin IVA ni percepciones + stock usado + sueldos
+       y jornales) = Margen bruto − gastos fijos − gastos variables − IIBB
+       (alícuota de cada obra, `obraIibbRatio`) − imp. débitos y créditos =
+       Resultado antes de Ganancias − **Impuesto a las ganancias
+       (estimado)** = Resultado neto. Las compras de stock no son costo
+       (pasan a costo al usarse) y los pagos de impuestos tampoco.
+    2. **Flujo de fondos** (con IVA): cobros por medio de pago; salidas por
+       tipo (obra, sueldos, fijos, variables, stock, impuestos pagados); flujo
+       neto (= el "resultado" de antes, `computeMesResultado`, que se
+       mantiene); aportes a FIMA como informativo.
+    3. **IVA y otros impuestos**: IVA débito − crédito (por fecha de factura,
+       `pagoFechaFiscal`) − retenciones − percepciones = saldo; IIBB −
+       retenciones − percepciones; Ganancias estimado − retenciones;
+       débitos/créditos; y los pagos hechos a AFIP/ARBA.
+    4. **Indicadores**: margen bruto y neto, gastos fijos/ventas, punto de
+       equilibrio, por cobrar, por pagar del mes, obras excedidas.
+    Las listas de antes (cobros, egresos, gráfico, aportes, pendientes,
+    facturas de IVA) quedan plegadas en "Ver detalle del mes". PDF del mes
+    con los cuatro cuadros (`imprimirResultadosMes`).
+  - **Resumen anual**: los mismos cuatro cuadros con los 12 meses, el total
+    del año (= suma de los meses, `sumarEstados` + `derivarEstado`) y el año
+    anterior con su variación; gráfico de ventas netas vs. costos y gastos;
+    "Obras del año" con el estado de resultados de cada obra (ventas
+    totales, ventas netas, costos sin IVA, ganancia neta, margen, desvío);
+    PDF con la misma estructura.
+  - **Obra**: el estado de resultados suma arriba Ventas totales (con IVA) y
+    − IVA débito antes de Ventas netas. La ganancia a repartir sigue siendo
+    antes de Ganancias (es un impuesto de la empresa, se estima en
+    Resultados).
+  - **"⚙ Alícuotas"** en Resultados: Ganancias (35% por defecto) y débitos y
+    créditos (0,6%) — `datosEmpresa.impuestosConfig`. El de Ganancias se
+    estima sobre el resultado antes de Ganancias; un mes en pérdida lo
+    descuenta (así el año cierra con la suma de los meses).
+  - **Categorías nuevas de gasto fijo** para lo que se le paga a AFIP/ARBA:
+    "Pago de IVA (AFIP)", "Pago de IIBB (ARBA)", "Pago de Ganancias /
+    anticipos" — salen en el flujo y en el cuadro de impuestos, no en el
+    estado de resultados (si se cargaran como gasto fijo común se contarían
+    dos veces). La categoría vieja "Impuestos" pasó a llamarse "Otros
+    impuestos y tasas" y sigue siendo gasto. Ojo: si el impuesto a los
+    débitos y créditos del banco ya se carga como gasto, se cuenta dos veces.
+  - **Requiere redeploy** (`impuestosConfigJSON`, checklist arriba). Hasta
+    entonces las alícuotas editadas vuelven a 35% / 0,6% al recargar; todo
+    lo demás funciona sin redeploy.
+  - Probado (`tests/sincronizacion/resultados-tests.js`): un mes armado a
+    mano con cobros con retenciones, gastos con IVA y percepción, stock
+    usado, sueldo, alquiler, compra de stock y pago de IVA da exactamente
+    las ventas, costos, IIBB, débitos/créditos, Ganancias, resultado, flujo
+    (= al de antes), saldos de IVA/IIBB e indicadores esperados; pantalla,
+    PDFs, alícuota guardada y leída por otra pestaña; total anual = suma de
+    los meses; a 390px sin desborde. `sync-tests.js`, `funciones-tests.js`
+    (ajustado: el detalle de egresos ahora está plegado) e `iva-tests.js`
+    siguen pasando.

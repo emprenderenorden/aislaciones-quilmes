@@ -75,7 +75,10 @@ const SCHEMAS = {
   datosEmpresa: ['nombre', 'cuit', 'telefono', 'email', 'direccion', 'localidad',
     'condicionImpositiva', 'condicionesGenerales', 'logoDataUrl',
     'firmaSolicitaNombre', 'firmaSolicitaImg', 'firmaApruebaNombre', 'firmaApruebaImg',
-    'firmaTesoreriaNombre', 'firmaTesoreriaImg', 'valoresJornalesJSON'],
+    'firmaTesoreriaNombre', 'firmaTesoreriaImg', 'valoresJornalesJSON',
+    // impuestosConfigJSON: alícuotas de la empresa para Resultados
+    // (Ganancias estimado, impuesto a los débitos y créditos).
+    'impuestosConfigJSON'],
   eliminados: ['coleccion', 'id', 'fecha'],
   // Conceptos de la grilla de Costos fijos (Pagos → Costos fijos).
   costosFijos: ['id', 'nombre', 'categoria', 'montoMensual', 'formaPago', 'diaPago'],
@@ -318,6 +321,8 @@ function readState_() {
   const datosEmpresa = empresaRows.length ? empresaRows[0] : {};
   datosEmpresa.valoresJornales = parseJsonField_(datosEmpresa.valoresJornalesJSON, undefined);
   delete datosEmpresa.valoresJornalesJSON;
+  datosEmpresa.impuestosConfig = parseJsonField_(datosEmpresa.impuestosConfigJSON, undefined);
+  delete datosEmpresa.impuestosConfigJSON;
 
   const costosFijos = sheetToRows_(ss.getSheetByName(SHEET_NAMES.costosFijos), SCHEMAS.costosFijos).map(r => ({
     id: String(r.id), nombre: String(r.nombre), categoria: r.categoria || 'otros',
@@ -419,6 +424,7 @@ function writeState_(state) {
     campoFirma('firmaSolicitaNombre'), campoFirma('firmaSolicitaImg'), campoFirma('firmaApruebaNombre'), campoFirma('firmaApruebaImg'),
     campoFirma('firmaTesoreriaNombre'), campoFirma('firmaTesoreriaImg'),
     e.valoresJornales !== undefined ? JSON.stringify(e.valoresJornales || {}) : (empresaPrevia.valoresJornalesJSON || ''),
+    e.impuestosConfig !== undefined ? JSON.stringify(e.impuestosConfig || {}) : (empresaPrevia.impuestosConfigJSON || ''),
   ]);
 
   // Igual: si el guardado viene de una versión vieja de la app (sin esta

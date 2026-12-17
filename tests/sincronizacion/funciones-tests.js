@@ -299,6 +299,7 @@ const mesActual=new Date().toISOString().slice(0,7);
     ok(await A.evaluate(()=>state.pagos.find(p=>p.id==='pgSt').tipo)==='stock', 'editar un gasto de stock lo deja como stock');
     // Resultados
     await A.evaluate(()=>showView('resultados'));
+    await A.click('#res-detalle summary'); // el detalle del mes está plegado
     ok(await A.isVisible('#res-egresos-body >> text=Variable: Herramientas y equipos'), 'Resultados muestra la categoría del gasto variable');
     // FIMA egreso como gasto variable
     await A.evaluate(()=>{ openModalMovimientoFima(); document.getElementById('f-fondo').value='otros'; onFimaFondoChange(); document.getElementById('f-tipo2').value='out'; onFimaTipoChange(); });

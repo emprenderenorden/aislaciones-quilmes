@@ -66,6 +66,8 @@
   .anual-mes{display:flex;flex-direction:column;align-items:center;gap:6px;height:100%;} .anual-par{flex:1;width:100%;display:flex;align-items:flex-end;justify-content:center;gap:3px;}
   .anual-bar{width:40%;max-width:16px;border-radius:3px 3px 0 0;min-height:1px;} .anual-bar.ing,.anual-leyenda i.ing{background:var(--good);} .anual-bar.eg,.anual-leyenda i.eg{background:var(--teal);}
   .anual-lbl{font-size:11px;color:var(--muted);} .anual-leyenda{display:flex;gap:16px;font-size:12px;color:var(--muted);margin-top:10px;} .anual-leyenda i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;vertical-align:-1px;}
+  .tabla-er .er-ind th[scope=row]{padding-left:22px;font-weight:400;} .tabla-er .er-sec th{background:#F1F4F3;text-transform:uppercase;font-size:11px;letter-spacing:.04em;color:var(--muted);text-align:left;position:sticky;left:0;} .tabla-er .er-big th,.tabla-er .er-big td{font-size:14.5px;font-weight:700;} .tabla-er td.var{font-size:12px;} .tabla-er th.col-sep,.tabla-er td.col-sep{border-left:2px solid var(--line,#E3E8E6);}
+  .res-detalle{margin-top:24px;} .res-detalle>summary{cursor:pointer;font-weight:600;color:var(--teal);padding:12px 0;list-style-position:inside;}
   .tabla-anual th[scope=row]{position:sticky;left:0;background:var(--surface);z-index:1;text-align:left;font-weight:600;white-space:nowrap;} .tabla-anual .subtotal-row th[scope=row]{background:#FAFBFB;}
   .menu-toggle-btn:hover{background:var(--paper);}
   .brand{display:flex;align-items:center;gap:10px;margin-bottom:34px;padding:0 6px;}
@@ -750,11 +752,26 @@
   <!-- ============ RESULTADOS ============ -->
   <div class="view" id="view-resultados">
     <div class="topbar">
-      <div><h1>Resultados</h1><div class="sub">Mayor mensual — ingresos y egresos efectivamente pagados</div></div>
-      <div class="topbar-actions"><select id="res-mes" class="cell-input" onchange="renderResultados()"></select></div>
+      <div><h1>Resultados</h1><div class="sub">Estado de resultados del mes (sin IVA), flujo de fondos, IVA e impuestos, e indicadores</div></div>
+      <div class="topbar-actions"><select id="res-mes" class="cell-input" onchange="renderResultados()" aria-label="Mes"></select><button class="btn btn-ghost" onclick="openModalImpuestosConfig()">⚙ Alícuotas</button><button class="btn btn-ghost" onclick="imprimirResultadosMes()">⬇ Descargar PDF</button></div>
     </div>
 
     <div class="kpi-row" id="res-kpi-row"></div>
+
+    <div class="section-title"><h2>1. Estado de resultados</h2><span class="hint">Sin IVA · por fecha de cobro y de pago</span></div>
+    <div class="card card-table"><table class="tabla-anual tabla-er" id="res-er"></table></div>
+
+    <div class="section-title"><h2>2. Flujo de fondos</h2><span class="hint">La plata que entró y salió en el mes, con IVA</span></div>
+    <div class="card card-table"><table class="tabla-anual tabla-er" id="res-flujo"></table></div>
+
+    <div class="section-title"><h2>3. IVA y otros impuestos</h2><span class="hint">Débito por fecha de cobro, crédito por fecha de factura de compra</span></div>
+    <div class="card card-table"><table class="tabla-anual tabla-er" id="res-impuestos"></table></div>
+
+    <div class="section-title"><h2>4. Indicadores</h2></div>
+    <div class="kpi-row" id="res-indicadores"></div>
+
+    <details class="res-detalle" id="res-detalle">
+      <summary>Ver detalle del mes — cobros, pagos, aportes a FIMA, pendientes y facturas de IVA</summary>
 
     <div class="section-title"><h2>Ingresos del mes</h2><div style="display:flex;align-items:center;gap:12px;"><span class="hint">Cobros registrados en obras</span><span class="link-btn" onclick="imprimirCobranzas()" title="Abrir para imprimir o guardar como PDF">⬇ Descargar PDF</span></div></div>
     <div class="card card-table"><table>
@@ -768,7 +785,7 @@
       <tbody id="res-egresos-body"></tbody>
     </table></div>
 
-    <div class="section-title"><h2>Egresos por categoría</h2><span class="hint">Del mismo mes</span></div>
+    <div class="section-title"><h2>Egresos por categoría</h2><span class="hint">Del mismo mes, con IVA</span></div>
     <div class="card" id="res-chart-egresos"></div>
 
     <div class="section-title"><h2>Aportes a FIMA (inversiones)</h2><span class="hint">No se cuentan como gasto ni como ingreso del negocio</span></div>
@@ -789,10 +806,7 @@
       <tbody id="res-cobros-pendientes-body"></tbody>
     </table></div>
 
-
-    <div class="section-title"><h2>Reporte de IVA del mes</h2><span class="hint">Débito por fecha de cobro, crédito por fecha de factura de compra</span></div>
-    <div class="kpi-row" id="iva-kpi-row"></div>
-    <div class="section-title"><h2>IVA débito fiscal (ventas)</h2><span class="hint">Cobros de obra recibidos este mes</span></div>
+    <div class="section-title"><h2>IVA débito fiscal (ventas)</h2><span class="hint">Cobros de obra recibidos este mes (incluidas las retenciones)</span></div>
     <div class="card card-table"><table>
       <thead><tr><th>Fecha de cobro</th><th>Obra</th><th class="num">Monto sin IVA</th><th class="num">IVA</th><th class="num">Total</th></tr></thead>
       <tbody id="iva-debito-body"></tbody>
@@ -802,23 +816,30 @@
       <thead><tr><th>Fecha factura</th><th>Proveedor</th><th>Concepto</th><th class="num">Monto sin IVA</th><th class="num">IVA</th><th class="num">Total</th></tr></thead>
       <tbody id="iva-credito-body"></tbody>
     </table></div>
+    </details>
   </div>
 
 
   <!-- ============ RESUMEN ANUAL ============ -->
   <div class="view" id="view-anual">
     <div class="topbar">
-      <div><h1>Resumen anual</h1><div class="sub">Los 12 meses del año: ingresos, egresos por tipo y resultado — mismos números que Resultados</div></div>
+      <div><h1>Resumen anual</h1><div class="sub">Los mismos cuatro cuadros de Resultados, mes a mes, con el total del año y el año anterior</div></div>
       <div class="topbar-actions"><select id="anual-anio" class="cell-input" onchange="setAnioResumen(this.value)" aria-label="Año"></select><button class="btn btn-ghost" onclick="imprimirAnual()">⬇ Descargar PDF</button></div>
     </div>
     <div class="kpi-row" id="anual-kpis"></div>
-    <div class="section-title"><h2>Ingresos y egresos por mes</h2></div>
+    <div class="section-title"><h2>Ventas netas y costos por mes</h2><span class="hint">Sin IVA</span></div>
     <div class="card" id="anual-grafico" style="margin-bottom:18px;"></div>
-    <div class="section-title"><h2>Mes a mes</h2><span class="hint">Cobros y pagos efectivamente hechos en cada mes</span></div>
-    <div class="card card-table"><table class="tabla-anual" id="anual-tabla"></table></div>
-    <div class="section-title"><h2>Obras del año</h2><span class="hint">Obras iniciadas o con cobros/pagos en el año · resultado = cobrado − costo real total</span></div>
+    <div class="section-title"><h2>1. Estado de resultados</h2><span class="hint">Sin IVA · la suma de los 12 meses da el total del año</span></div>
+    <div class="card card-table"><table class="tabla-anual tabla-er" id="anual-er"></table></div>
+    <div class="section-title"><h2>2. Flujo de fondos</h2><span class="hint">Con IVA</span></div>
+    <div class="card card-table"><table class="tabla-anual tabla-er" id="anual-flujo"></table></div>
+    <div class="section-title"><h2>3. IVA y otros impuestos</h2></div>
+    <div class="card card-table"><table class="tabla-anual tabla-er" id="anual-impuestos"></table></div>
+    <div class="section-title"><h2>4. Indicadores</h2></div>
+    <div class="card card-table"><table class="tabla-anual tabla-er" id="anual-indicadores"></table></div>
+    <div class="section-title"><h2>Obras del año</h2><span class="hint">Obras iniciadas o con cobros/pagos en el año · estado de resultados de cada obra (todo lo acumulado), sin IVA</span></div>
     <div class="card card-table"><table>
-      <thead><tr><th>Obra</th><th>Cliente</th><th>Estado</th><th class="num">Cobrado</th><th class="num">Costo real</th><th class="num">Resultado</th><th class="num">Margen</th><th class="num">Desvío vs. presupuesto</th></tr></thead>
+      <thead><tr><th>Obra</th><th>Cliente</th><th>Estado</th><th class="num">Ventas totales</th><th class="num">Ventas netas</th><th class="num">Costos sin IVA</th><th class="num">Ganancia neta</th><th class="num">Margen</th><th class="num">Desvío vs. presupuesto</th></tr></thead>
       <tbody id="anual-obras"></tbody>
     </table></div>
   </div>
@@ -866,7 +887,10 @@
 // telepase, pero ambas se siguen sumando al mismo total de "Logística" del
 // presupuesto/real de la obra (no se dividió ese total, solo el detalle).
 const catLabel = {materiaPrima:'Materiales', manoObra:'Mano de obra', logistica:'Logística', combustible:'Combustible', telepase:'Telepase', estadia:'Estadía de obra', otros:'Otros no previstos', stock:'Reposición de stock'};
-const catFijaLabel = {sueldo:'Sueldo', alquiler:'Alquiler', seguros:'Seguros', impuestos:'Impuestos', servicios:'Servicios (luz/gas/agua/internet)', mantenimiento:'Mantenimiento', otros:'Otros'};
+// pagoIva / pagoIibb / pagoGanancias: lo que se le paga a la AFIP/ARBA por
+// esos impuestos. Salen en el flujo de fondos pero NO en el estado de
+// resultados (el IVA no es costo; IIBB y Ganancias ya están calculados ahí).
+const catFijaLabel = {sueldo:'Sueldo', alquiler:'Alquiler', seguros:'Seguros', impuestos:'Otros impuestos y tasas', servicios:'Servicios (luz/gas/agua/internet)', mantenimiento:'Mantenimiento', otros:'Otros', pagoIva:'Pago de IVA (AFIP)', pagoIibb:'Pago de IIBB (ARBA)', pagoGanancias:'Pago de Ganancias / anticipos'};
 // Gastos variables del negocio: no son de una obra ni se pagan todos los
 // meses (pagos con tipo:'variable').
 const catVariableLabel = {herramientas:'Herramientas y equipos', vehiculos:'Vehículos y combustible', mantenimiento:'Mantenimiento y reparaciones', viaticos:'Viáticos y comidas', honorarios:'Honorarios', publicidad:'Publicidad', comisiones:'Comisiones', otros:'Otros'};
@@ -1952,6 +1976,7 @@ const obraCobradoCancelado = (o)=> (o.ingresosList||[]).reduce((a,i)=>a + cobroC
 const obraRetenciones = (o, k)=> (o.ingresosList||[]).reduce((a,i)=>a + cobroRet(i,k), 0);
 const pagoPercepciones = (p)=> (+p.percepcionIva||0) + (+p.percepcionIibb||0);
 const pagosDeObra = (o)=> state.pagos.filter(p=>p.tipo==='obra' && p.obraId===o.id);
+const obraIvaPct = (o)=> ((o && o.presupuestoDetalle) || {}).ivaPct ?? 21;
 const obraPercepciones = (o, campo)=> pagosDeObra(o).reduce((a,p)=>a + (+p[campo]||0), 0);
 // Costo real de la obra SIN IVA y sin percepciones, por categoría (mismas
 // categorías que `real`). Es lo que se compara contra el presupuesto, que se
@@ -2033,7 +2058,9 @@ function obraEstadoResultados(o){
   const socio1Monto = gananciaNeta*socio1Pct/100, socio2Monto = gananciaNeta*socio2Pct/100;
   const aqMonto = gananciaNeta - socio1Monto - socio2Monto;
   const aqPct = 100 - socio1Pct - socio2Pct;
-  return { ivaPct, cancelado, ventas, facturadoSinIvaReal:ventas, costos, costosTotal, costoRealSinIva:costosTotal, margen,
+  pres.ventasTotales = pr.totalConIva ?? pres.ventas*(1+ivaPct/100);
+  pres.ivaDebito = pr.iva ?? (pres.ventasTotales - pres.ventas);
+  return { ivaPct, cancelado, ventasTotales:cancelado, ivaDebito:cancelado-ventas, ventas, facturadoSinIvaReal:ventas, costos, costosTotal, costoRealSinIva:costosTotal, margen,
     iibb:iibbR.monto, iibbInfo:iibbR, debCred:debCredR.monto, debCredInfo:debCredR,
     comisionVendedor, comisionEditada:!!co, gananciaNeta, ivaCredito:obraIvaCredito(o), pres,
     socio1Nombre, socio1Pct, socio1Monto, socio2Nombre, socio2Pct, socio2Monto, aqPct, aqMonto };
@@ -2361,7 +2388,7 @@ function renderObraEstadoResultadosCard(o, er, sinPresupuesto){
     if(sinPresupuesto) return `<tr${cls}><td>${lab}</td><td class="num">--</td><td class="num">${fmt(real)}</td><td class="num">--</td><td class="num">--</td></tr>`;
     const dif = real - pres;
     const bueno = tipo==='costo' ? dif <= MEDIO_CENTAVO : dif >= -MEDIO_CENTAVO;
-    const color = Math.abs(dif) < MEDIO_CENTAVO ? 'var(--muted)' : (bueno ? 'var(--good)' : 'var(--bad)');
+    const color = (Math.abs(dif) < MEDIO_CENTAVO || tipo==='neutro') ? 'var(--muted)' : (bueno ? 'var(--good)' : 'var(--bad)');
     const pct = Math.abs(pres) >= MEDIO_CENTAVO ? `${dif>=0?'+':'−'}${pctTxt(Math.abs(dif/pres*100))}` : '—';
     return `<tr${cls}><td>${lab}</td><td class="num">${fmt(pres)}</td><td class="num">${fmt(real)}</td><td class="num" style="color:${color};">${dif>=0?'+':'−'}${fmt(Math.abs(dif))}</td><td class="num" style="color:${color};">${pct}</td></tr>`;
   };
@@ -2373,6 +2400,8 @@ function renderObraEstadoResultadosCard(o, er, sinPresupuesto){
     <div class="card card-table dark"><table>
       <thead><tr><th>Concepto</th><th class="num">Presupuestado</th><th class="num">Real</th><th class="num">Diferencia</th><th class="num">Dif. %</th></tr></thead>
       <tbody>
+        ${fila('Ventas totales (con IVA)', pr.ventasTotales, er.ventasTotales, 'ingreso')}
+        ${fila(`− IVA débito (${pctTxt(er.ivaPct)})`, pr.ivaDebito, er.ivaDebito, 'neutro', {indent:true})}
         ${fila('Ventas netas (sin IVA)', pr.ventas, er.ventas, 'ingreso', {subtotal:true})}
         ${fila('Materiales', pr.costos.materiaPrima, er.costos.materiaPrima, 'costo', {indent:true})}
         ${fila('Mano de obra', pr.costos.manoObra, er.costos.manoObra, 'costo', {indent:true})}
@@ -2388,7 +2417,7 @@ function renderObraEstadoResultadosCard(o, er, sinPresupuesto){
         ${fila(`${er.socio1Nombre} (${pctTxt(er.socio1Pct)})`, pr.gananciaNeta*er.socio1Pct/100, er.socio1Monto, 'ingreso', {indent:true})}
         ${fila(`${er.socio2Nombre} (${pctTxt(er.socio2Pct)})`, pr.gananciaNeta*er.socio2Pct/100, er.socio2Monto, 'ingreso', {indent:true})}
         ${fila(`AQ — empresa (${pctTxt(er.aqPct)})`, pr.gananciaNeta*er.aqPct/100, er.aqMonto, 'ingreso', {indent:true})}
-        <tr><td colspan="5" style="font-size:11px;color:var(--muted);font-style:italic;padding:6px 9px;">Ventas netas = lo cobrado de la obra (incluidas las retenciones que hizo el cliente) sin IVA. Costos sin IVA ni percepciones. IIBB sobre las ventas netas; débitos y créditos sobre lo que pasó por el banco (cobros y pagos que no fueron en efectivo). El IVA no es ganancia ni costo: ver el cuadro de IVA.</td></tr>
+        <tr><td colspan="5" style="font-size:11px;color:var(--muted);font-style:italic;padding:6px 9px;">Ventas totales = lo cobrado de la obra con IVA (incluidas las retenciones que hizo el cliente); menos el IVA débito quedan las ventas netas. Costos sin IVA ni percepciones. IIBB sobre las ventas netas; débitos y créditos sobre lo que pasó por el banco (cobros y pagos que no fueron en efectivo). El IVA no es ganancia ni costo: ver el cuadro de IVA. La ganancia a repartir es antes del impuesto a las ganancias, que se estima para toda la empresa en Resultados.</td></tr>
       </tbody>
     </table></div>`;
 }
@@ -6085,10 +6114,7 @@ function renderResultados(){
   populateResultadosMes();
   const mes = document.getElementById('res-mes').value;
   const r = computeMesResultado(mes);
-  const rPrev = computeMesResultado(prevMonthStr(mes));
-  const delta = r.resultado - rPrev.resultado;
   const aportes = fimaAportes().filter(m=>m.fecha.slice(0,7)===mes);
-  const totalAportes = aportes.reduce((a,m)=>a+m.monto,0);
   const pendientes = state.pagos.filter(p=>pagoEstado(p)!=='pagado' && p.fechaPago && p.fechaPago.slice(0,7)===mes);
   // Obras que tuvieron algún gasto pagado este mes y que, mirando su total
   // acumulado hasta hoy, están por encima de su presupuesto (las obras sin
@@ -6096,13 +6122,7 @@ function renderResultados(){
   const obraIdsConGastoEsteMes = new Set(r.egresosPagos.filter(ev=>ev.pago.tipo==='obra' && ev.pago.obraId).map(ev=>ev.pago.obraId));
   const obrasExcedidas = [...obraIdsConGastoEsteMes].map(getObra).filter(o=>o && !obraSinPresupuesto(o) && obraRealSinIvaTotal(o)>obraPresTotal(o));
 
-  document.getElementById('res-kpi-row').innerHTML = `
-    <div class="card kpi"><div class="kpi-label">Ingresos del mes</div><div class="kpi-value">${fmt(r.totalIngresos)}</div><div class="kpi-note">${r.ingresos.length} cobro(s)</div></div>
-    <div class="card kpi"><div class="kpi-label">Egresos del mes</div><div class="kpi-value">${fmt(r.totalEgresos)}</div><div class="kpi-note">${r.egresosPagos.length} pago(s) + ${r.egresosJornales.length} semana(s) de jornales</div></div>
-    <div class="card kpi"><div class="kpi-label">Resultado del mes</div><div class="kpi-value" style="color:${r.resultado>=0?'var(--good)':'var(--bad)'};">${fmt(r.resultado)}</div><div class="kpi-note">${delta>=0?'+':''}${fmt(delta)} vs. mes anterior</div></div>
-    <div class="card kpi"><div class="kpi-label">Aportes a FIMA</div><div class="kpi-value">${fmt(totalAportes)}</div><div class="kpi-note">No afecta el resultado (inversión)</div></div>
-    <div class="card kpi"><div class="kpi-label">Obras excedidas este mes</div><div class="kpi-value" style="color:${obrasExcedidas.length?'var(--bad)':'var(--good)'};">${obrasExcedidas.length}</div><div class="kpi-note">${obrasExcedidas.length ? obrasExcedidas.map(o=>o.code).join(', ') : 'Ninguna'}</div></div>
-  `;
+  renderEstadoResultadosMes(mes, obrasExcedidas, pendientes);
 
   document.getElementById('res-ingresos-body').innerHTML = r.ingresos.length ? r.ingresos.map(i=>`<tr><td class="mono">${fmtFecha(i.fecha)}</td><td><span class="obra-code">${getObra(i.obraId)?.code||''}</span></td><td>${i.medioPago}</td><td>${i.numeroFactura||'—'}</td><td>${i.numeroCobranza||'—'}</td><td class="num">${fmt(i.monto)}</td></tr>`).join('') : `<tr class="empty-row"><td colspan="6">Sin cobros este mes</td></tr>`;
 
@@ -6158,12 +6178,13 @@ function imprimirCobranzas(){
 
 /* ======================= REPORTE DE IVA ======================= */
 function allIngresosCobrados(){
-  // El IVA débito se genera cuando se recibe el cobro (no cuando se armó
-  // el presupuesto): cada ingreso se toma como monto con IVA incluido.
+  // El IVA débito se genera cuando se recibe el cobro: cada cobro (lo que
+  // entró + las retenciones, que también cancelan la factura) se toma con
+  // IVA incluido, a la alícuota del presupuesto de su obra.
   const out=[];
   state.obras.forEach(o=>(o.ingresosList||[]).forEach(i=>{
-    const montoSinIva = i.monto/1.21, iva = i.monto - montoSinIva;
-    out.push({obraId:o.id, fecha:i.fecha, montoSinIva, iva, monto:i.monto});
+    const monto = cobroCancelado(i), montoSinIva = monto/(1+obraIvaPct(o)/100);
+    out.push({obraId:o.id, fecha:i.fecha, montoSinIva, iva:monto-montoSinIva, monto});
   }));
   return out;
 }
@@ -6171,21 +6192,315 @@ function allIngresosCobrados(){
 function pagoIvaMonto(p){ if(!p.ivaAplica) return 0; const base = p.monto - pagoPercepciones(p); return base - base/1.21; }
 function renderIvaReporte(mes){
   const debitoRows = allIngresosCobrados().filter(fv=>fv.fecha.slice(0,7)===mes).sort((a,b)=>a.fecha.localeCompare(b.fecha));
-  const creditoRows = state.pagos.filter(p=>p.fechaFactura && p.fechaFactura.slice(0,7)===mes && p.ivaAplica).sort((a,b)=>a.fechaFactura.localeCompare(b.fechaFactura));
+  const creditoRows = state.pagos.filter(p=>p.ivaAplica && pagoFechaFiscal(p).slice(0,7)===mes).sort((a,b)=>pagoFechaFiscal(a).localeCompare(pagoFechaFiscal(b)));
 
-  const totalDebito = debitoRows.reduce((a,fv)=>a+fv.iva,0);
-  const totalCredito = creditoRows.reduce((a,p)=>a+pagoIvaMonto(p),0);
-  const saldo = totalDebito - totalCredito;
-
-  document.getElementById('iva-kpi-row').innerHTML = `
-    <div class="card kpi"><div class="kpi-label">IVA débito fiscal</div><div class="kpi-value">${fmt(totalDebito)}</div><div class="kpi-note">${debitoRows.length} cobro(s)</div></div>
-    <div class="card kpi"><div class="kpi-label">IVA crédito fiscal</div><div class="kpi-value">${fmt(totalCredito)}</div><div class="kpi-note">${creditoRows.length} factura(s) de compra</div></div>
-    <div class="card kpi"><div class="kpi-label">Saldo del mes</div><div class="kpi-value" style="color:${saldo>=0?'var(--bad)':'var(--good)'};">${fmt(Math.abs(saldo))}</div><div class="kpi-note">${saldo>=0?'A pagar':'A favor'}</div></div>
-  `;
   document.getElementById('iva-debito-body').innerHTML = debitoRows.length ? debitoRows.map(fv=>`<tr><td class="mono">${fmtFecha(fv.fecha)}</td><td><span class="obra-code">${getObra(fv.obraId)?.code||''}</span></td><td class="num">${fmt(fv.montoSinIva)}</td><td class="num">${fmt(fv.iva)}</td><td class="num">${fmt(fv.monto)}</td></tr>`).join('') : `<tr class="empty-row"><td colspan="5">Sin cobros este mes</td></tr>`;
   document.getElementById('iva-credito-body').innerHTML = creditoRows.length ? creditoRows.map(p=>{ const prov=getProveedor(p.proveedorId); const ivaM=pagoIvaMonto(p);
-    return `<tr><td class="mono">${fmtFecha(p.fechaFactura)}</td><td>${prov?prov.nombre:'—'}</td><td>${p.concepto}</td><td class="num">${fmt(p.monto-ivaM)}</td><td class="num">${fmt(ivaM)}</td><td class="num">${fmt(p.monto)}</td></tr>`;
+    return `<tr><td class="mono">${fmtFecha(pagoFechaFiscal(p))}</td><td>${prov?prov.nombre:'—'}</td><td>${p.concepto}</td><td class="num">${fmt(p.monto-ivaM)}</td><td class="num">${fmt(ivaM)}</td><td class="num">${fmt(p.monto)}</td></tr>`;
   }).join('') : `<tr class="empty-row"><td colspan="6">Sin facturas de compra este mes</td></tr>`;
+}
+
+/* ======================= ESTADO DE RESULTADOS DE LA EMPRESA ======================= */
+// Resultados (mes) y Resumen anual con la misma lógica que el estado de
+// resultados de cada obra: todo sin IVA, por fecha de cobro y de pago
+// (percibido). Cuatro cuadros:
+//  1) Estado de resultados: ventas totales − IVA débito = ventas netas −
+//     costo de las obras (gastos de obra sin IVA + stock usado + sueldos y
+//     jornales) = margen bruto − gastos fijos − gastos variables − IIBB −
+//     imp. débitos y créditos = resultado antes de Ganancias − Ganancias
+//     estimado = resultado neto. Las compras de stock no son costo (el
+//     material queda en el depósito): pasan a costo cuando se usan en una
+//     obra. Los pagos de IVA/IIBB/Ganancias a la AFIP/ARBA tampoco.
+//  2) Flujo de fondos: la plata que entró y salió, con IVA (es el mismo total
+//     que el "resultado" viejo de computeMesResultado).
+//  3) IVA y otros impuestos del mes.
+//  4) Indicadores.
+// Todo lo que suma se calcula por mes (estadoResultadosMes); el año es la
+// suma de sus 12 meses (sumarEstados) y los totales/porcentajes se derivan
+// después (derivarEstado), así el total del año cierra con los meses.
+const IMPUESTOS_CONFIG_DEFAULT = {gananciasPct:35, debCredPct:0.6};
+function impuestosConfig(){ return {...IMPUESTOS_CONFIG_DEFAULT, ...((state.datosEmpresa && state.datosEmpresa.impuestosConfig) || {})}; }
+const CATS_PAGO_IMPUESTO = {pagoIva:'iva', pagoIibb:'iibb', pagoGanancias:'ganancias'};
+const esPagoImpuesto = (p)=> p.tipo==='fijo' && !!CATS_PAGO_IMPUESTO[p.categoria];
+// Parte del total de una factura que es costo: sin IVA ni percepciones.
+function pagoFactorSinIva(p){ const m = +p.monto||0; if(m<=0) return 1; return Math.max(0, (m - pagoIvaMonto(p) - pagoPercepciones(p))/m); }
+// Fecha que cuenta para el IVA crédito: la de la factura de compra.
+const pagoFechaFiscal = (p)=> p.fechaFactura || ((p.pagosRealizados||[])[0]||{}).fecha || p.fechaPago || '';
+// IIBB de la obra sobre sus ventas netas (alícuota del presupuesto, o lo
+// editado en la obra; si es un monto fijo, su proporción sobre las ventas).
+function obraIibbRatio(o){
+  const er = obraEstadoResultados(o);
+  return er.ventas > MEDIO_CENTAVO ? er.iibb/er.ventas : obraImpuestoPctPresupuesto(o,'iibb')/100;
+}
+function estadoVacio(mes){
+  return {mes, ventasTotales:0, ivaDebito:0, ventasNetas:0, costos:{materiaPrima:0, manoObra:0, logistica:0, estadia:0, otros:0},
+    sueldos:0, fijos:0, variables:0, iibb:0, baseDebCred:0, retIva:0, retIibb:0, retGanancias:0, ivaCredito:0, percIva:0, percIibb:0,
+    entradas:{}, salidas:{obra:0, sueldos:0, fijos:0, variables:0, stock:0, impuestos:0}, pagadoImp:{iva:0, iibb:0, ganancias:0}, aportesFima:0, cobros:0};
+}
+function estadoResultadosMes(mes){
+  const x = estadoVacio(mes);
+  const enMes = (f)=> (f||'').slice(0,7)===mes;
+  const ratios = new Map();
+  const iibbRatio = (o)=>{ if(!ratios.has(o.id)) ratios.set(o.id, obraIibbRatio(o)); return ratios.get(o.id); };
+  state.obras.forEach(o=>(o.ingresosList||[]).forEach(i=>{
+    if(!enMes(i.fecha)) return;
+    const canc = cobroCancelado(i), neto = canc/(1+obraIvaPct(o)/100);
+    x.ventasTotales += canc; x.ventasNetas += neto; x.ivaDebito += canc - neto;
+    x.iibb += neto*iibbRatio(o);
+    x.retIva += cobroRet(i,'iva'); x.retIibb += cobroRet(i,'iibb'); x.retGanancias += cobroRet(i,'ganancias');
+    const medio = i.medioPago || 'Otro';
+    x.entradas[medio] = (x.entradas[medio]||0) + (+i.monto||0);
+    if(i.medioPago!=='Efectivo') x.baseDebCred += +i.monto||0;
+    x.cobros++;
+  }));
+  allPagoEventos().forEach(ev=>{
+    if(!enMes(ev.fecha)) return;
+    const p = ev.pago, monto = +ev.monto||0, neto = monto*pagoFactorSinIva(p);
+    if(ev.formaPago!=='Efectivo') x.baseDebCred += monto;
+    if(esPagoImpuesto(p)){ x.salidas.impuestos += monto; x.pagadoImp[CATS_PAGO_IMPUESTO[p.categoria]] += monto; return; }
+    if(p.tipo==='stock'){ x.salidas.stock += monto; return; }
+    if(p.tipo==='obra'){
+      x.salidas.obra += monto;
+      const cat = categoriaParaReal(p.categoria);
+      x.costos[x.costos[cat]!==undefined ? cat : 'otros'] += neto;
+      return;
+    }
+    if(p.tipo==='variable'){ x.salidas.variables += monto; x.variables += neto; return; }
+    if(p.categoria==='sueldo'){ x.salidas.sueldos += monto; x.sueldos += neto; return; }
+    x.salidas.fijos += monto; x.fijos += neto;
+  });
+  jornalesFimaEgresos().forEach(m=>{
+    if(!enMes(m.fecha)) return;
+    x.salidas.sueldos += +m.monto||0; x.sueldos += +m.monto||0; x.baseDebCred += +m.monto||0;
+  });
+  // Material de stock usado en las obras (no generó un gasto propio).
+  (state.stockMovimientos||[]).forEach(m=>{ if(m.tipo==='consumo' && enMes(m.fecha)) x.costos.materiaPrima += +m.monto||0; });
+  state.pagos.forEach(p=>{
+    if(esPagoImpuesto(p) || !enMes(pagoFechaFiscal(p))) return;
+    x.ivaCredito += pagoIvaMonto(p); x.percIva += +p.percepcionIva||0; x.percIibb += +p.percepcionIibb||0;
+  });
+  fimaAportes().forEach(m=>{ if(enMes(m.fecha)) x.aportesFima += +m.monto||0; });
+  return derivarEstado(x);
+}
+function sumarEstados(lista, etiqueta){
+  const t = estadoVacio(etiqueta);
+  const sumar = (dst, src)=> Object.keys(src).forEach(k=>{
+    const v = src[k];
+    if(typeof v==='number' && k!=='mes') dst[k] = (dst[k]||0) + v;
+    else if(v && typeof v==='object'){ if(!dst[k]) dst[k] = {}; sumar(dst[k], v); }
+  });
+  lista.forEach(x=>{ const base = {...x}; ['costosObra','costoTotal','margenBruto','debCred','resultadoAntesGan','ganancias','resultadoNeto','totalEntradas','totalSalidas','flujoNeto','saldoIva','saldoIibb','saldoGanancias','pagadoImpTotal','margenBrutoPct','margenNetoPct','estructuraPct','contribPct','puntoEquilibrio','gananciasPct','debCredPct'].forEach(k=>delete base[k]); sumar(t, base); });
+  return derivarEstado(t);
+}
+function derivarEstado(x){
+  const cfg = impuestosConfig();
+  const c = x.costos;
+  x.gananciasPct = +cfg.gananciasPct||0; x.debCredPct = +cfg.debCredPct||0;
+  x.costosObra = c.materiaPrima + c.manoObra + c.logistica + c.estadia + c.otros;
+  x.costoTotal = x.costosObra + x.sueldos;
+  x.margenBruto = x.ventasNetas - x.costoTotal;
+  x.debCred = x.baseDebCred*x.debCredPct/100;
+  x.resultadoAntesGan = x.margenBruto - x.fijos - x.variables - x.iibb - x.debCred;
+  // Estimado: alícuota sobre el resultado (un mes en pérdida lo descuenta,
+  // como pasa con el impuesto del año).
+  x.ganancias = x.resultadoAntesGan*x.gananciasPct/100;
+  x.resultadoNeto = x.resultadoAntesGan - x.ganancias;
+  x.totalEntradas = Object.values(x.entradas).reduce((a,v)=>a+v, 0);
+  x.totalSalidas = Object.values(x.salidas).reduce((a,v)=>a+v, 0);
+  x.flujoNeto = x.totalEntradas - x.totalSalidas;
+  x.saldoIva = x.ivaDebito - x.ivaCredito - x.retIva - x.percIva;
+  x.saldoIibb = x.iibb - x.retIibb - x.percIibb;
+  x.saldoGanancias = x.ganancias - x.retGanancias;
+  x.pagadoImpTotal = x.pagadoImp.iva + x.pagadoImp.iibb + x.pagadoImp.ganancias;
+  const v = x.ventasNetas;
+  x.margenBrutoPct = v>MEDIO_CENTAVO ? x.margenBruto/v : null;
+  x.margenNetoPct = v>MEDIO_CENTAVO ? x.resultadoNeto/v : null;
+  x.estructuraPct = v>MEDIO_CENTAVO ? x.fijos/v : null;
+  // Lo que deja cada peso vendido después de los costos que crecen con las
+  // ventas (obra, sueldos, variables, IIBB, débitos/créditos): con eso se
+  // calcula cuánto hay que vender para cubrir los gastos fijos.
+  x.contribPct = v>MEDIO_CENTAVO ? (x.margenBruto - x.variables - x.iibb - x.debCred)/v : null;
+  x.puntoEquilibrio = x.contribPct>0 ? x.fijos/x.contribPct : null;
+  return x;
+}
+const mesMismoAnioAnterior = (mes)=> (+mes.slice(0,4)-1)+mes.slice(4);
+
+// ---- Filas de los cuatro cuadros (las usan pantalla y PDF, mes y año) ----
+const pctNum = (n)=> (Math.round(n*10)/10).toLocaleString('es-AR');
+function filasEstadoResultados(x){
+  return [
+    {l:'Ventas totales (con IVA)', f:x=>x.ventasTotales, t:'ing', bold:true},
+    {l:'− IVA débito', f:x=>x.ivaDebito, t:'neutro', ind:true},
+    {l:'Ventas netas (sin IVA)', f:x=>x.ventasNetas, t:'ing', sub:true},
+    {l:'Materiales (incluye stock usado)', f:x=>x.costos.materiaPrima, t:'cost', ind:true},
+    {l:'Mano de obra (gastos de obra)', f:x=>x.costos.manoObra, t:'cost', ind:true},
+    {l:'Logística', f:x=>x.costos.logistica, t:'cost', ind:true},
+    {l:'Estadía de obra', f:x=>x.costos.estadia, t:'cost', ind:true},
+    {l:'Otros no previstos', f:x=>x.costos.otros, t:'cost', ind:true},
+    {l:'Sueldos y jornales', f:x=>x.sueldos, t:'cost', ind:true},
+    {l:'− Costo de las obras', f:x=>x.costoTotal, t:'cost'},
+    {l:'Margen bruto', f:x=>x.margenBruto, t:'ing', sub:true},
+    {l:'− Gastos fijos de estructura', f:x=>x.fijos, t:'cost'},
+    {l:'− Gastos variables', f:x=>x.variables, t:'cost'},
+    {l:'− Ingresos Brutos', f:x=>x.iibb, t:'cost'},
+    {l:`− Imp. débitos y créditos (${pctNum(x.debCredPct)}%)`, f:x=>x.debCred, t:'cost'},
+    {l:'Resultado antes de Ganancias', f:x=>x.resultadoAntesGan, t:'ing', sub:true},
+    {l:`− Impuesto a las ganancias (estimado ${pctNum(x.gananciasPct)}%)`, f:x=>x.ganancias, t:'cost'},
+    {l:'Resultado neto', f:x=>x.resultadoNeto, t:'ing', sub:true, big:true, signo:true},
+  ];
+}
+function filasFlujo(cols){
+  const medios = [...new Set(cols.flatMap(x=>Object.keys(x.entradas)))].sort();
+  return [
+    {sec:'Entradas'},
+    ...(medios.length ? medios : ['Transferencia']).map(m=>({l:`Cobros — ${m}`, f:x=>x.entradas[m]||0, t:'ing', ind:true})),
+    {l:'Total entradas', f:x=>x.totalEntradas, t:'ing', sub:true},
+    {sec:'Salidas'},
+    {l:'Gastos de obra', f:x=>x.salidas.obra, t:'cost', ind:true},
+    {l:'Sueldos y jornales', f:x=>x.salidas.sueldos, t:'cost', ind:true},
+    {l:'Gastos fijos', f:x=>x.salidas.fijos, t:'cost', ind:true},
+    {l:'Gastos variables', f:x=>x.salidas.variables, t:'cost', ind:true},
+    {l:'Compras de stock', f:x=>x.salidas.stock, t:'cost', ind:true},
+    {l:'Impuestos pagados (IVA, IIBB, Ganancias)', f:x=>x.salidas.impuestos, t:'cost', ind:true},
+    {l:'Total salidas', f:x=>x.totalSalidas, t:'cost', sub:true},
+    {l:'Flujo neto', f:x=>x.flujoNeto, t:'ing', sub:true, big:true, signo:true},
+    {l:'Aportes a fondos FIMA (informativo: es plata que se guarda, no gasto)', f:x=>x.aportesFima, t:'neutro'},
+  ];
+}
+function filasImpuestos(){
+  return [
+    {sec:'IVA'},
+    {l:'IVA débito (de las ventas cobradas)', f:x=>x.ivaDebito, t:'neutro', ind:true},
+    {l:'− IVA crédito (facturas de compra)', f:x=>x.ivaCredito, t:'neutro', ind:true},
+    {l:'− Retenciones de IVA sufridas en los cobros', f:x=>x.retIva, t:'neutro', ind:true},
+    {l:'− Percepciones de IVA en las compras', f:x=>x.percIva, t:'neutro', ind:true},
+    {l:'Saldo de IVA (negativo = a favor)', f:x=>x.saldoIva, t:'cost', sub:true},
+    {sec:'Ingresos Brutos'},
+    {l:'IIBB del período', f:x=>x.iibb, t:'neutro', ind:true},
+    {l:'− Retenciones de IIBB sufridas', f:x=>x.retIibb, t:'neutro', ind:true},
+    {l:'− Percepciones de IIBB en las compras', f:x=>x.percIibb, t:'neutro', ind:true},
+    {l:'IIBB a pagar (negativo = a favor)', f:x=>x.saldoIibb, t:'cost', sub:true},
+    {sec:'Ganancias'},
+    {l:'Impuesto a las ganancias estimado', f:x=>x.ganancias, t:'neutro', ind:true},
+    {l:'− Retenciones de Ganancias sufridas', f:x=>x.retGanancias, t:'neutro', ind:true},
+    {l:'Ganancias a pagar (estimado)', f:x=>x.saldoGanancias, t:'cost', sub:true},
+    {sec:'Otros'},
+    {l:'Impuesto a los débitos y créditos', f:x=>x.debCred, t:'cost', ind:true},
+    {sec:'Pagos de impuestos hechos (AFIP / ARBA)'},
+    {l:'IVA', f:x=>x.pagadoImp.iva, t:'neutro', ind:true},
+    {l:'Ingresos Brutos', f:x=>x.pagadoImp.iibb, t:'neutro', ind:true},
+    {l:'Ganancias / anticipos', f:x=>x.pagadoImp.ganancias, t:'neutro', ind:true},
+  ];
+}
+function filasIndicadores(){
+  return [
+    {l:'Margen bruto (sobre ventas netas)', f:x=>x.margenBrutoPct, t:'ing', pct:true},
+    {l:'Margen neto (sobre ventas netas)', f:x=>x.margenNetoPct, t:'ing', pct:true},
+    {l:'Gastos fijos de estructura / ventas netas', f:x=>x.estructuraPct, t:'cost', pct:true},
+    {l:'Contribución (lo que deja cada $ vendido)', f:x=>x.contribPct, t:'ing', pct:true},
+    {l:'Punto de equilibrio (ventas netas necesarias)', f:x=>x.puntoEquilibrio, t:'neutro'},
+  ];
+}
+// Tabla comparativa genérica. cols: [{h, x}] o [{h, var:[i,j]}] (variación
+// de la columna i contra la j). money: función de formato de los montos.
+function tablaEstadoHtml(filas, cols, money, opts={}){
+  const n = cols.length + 1;
+  const val = (f, x)=>{
+    if(!x) return null;
+    const v = f.f(x);
+    return (v===null || v===undefined || !isFinite(v)) ? null : v;
+  };
+  const txt = (f, v)=>{
+    if(v===null) return '—';
+    if(f.pct) return `${pctNum(v*100)}%`;
+    if(Math.abs(v) < MEDIO_CENTAVO) return '—';
+    return (v<0 ? '−' : '') + money(Math.abs(v));
+  };
+  const celda = (f, c)=>{
+    const sep = c.sep ? ' col-sep' : '';
+    if(c.var){
+      const a = val(f, cols[c.var[0]].x), b = val(f, cols[c.var[1]].x);
+      if(a===null || b===null) return `<td class="num var${sep}">—</td>`;
+      let t, d;
+      if(f.pct){ d = (a-b)*100; if(Math.abs(d)<0.05) return `<td class="num var${sep}">—</td>`; t = `${d>0?'+':'−'}${pctNum(Math.abs(d))} pp`; }
+      else { if(Math.abs(b)<MEDIO_CENTAVO || Math.abs(a-b)<MEDIO_CENTAVO) return `<td class="num var${sep}">—</td>`; d = (a-b)/Math.abs(b); t = `${d>0?'+':'−'}${pctNum(Math.abs(d*100))}%`; }
+      const bueno = f.t==='cost' ? d<0 : d>0;
+      const color = f.t==='neutro' ? 'var(--muted)' : (bueno ? 'var(--good)' : 'var(--bad)');
+      return `<td class="num var${sep}" style="color:${color};">${t}</td>`;
+    }
+    const v = val(f, c.x);
+    const color = f.signo && v!==null && Math.abs(v)>=MEDIO_CENTAVO ? `color:${v>=0?'var(--good)':'var(--bad)'};` : '';
+    return `<td class="num${sep}"${color||c.bold?` style="${color}${c.bold?'font-weight:700;':''}"`:''}>${txt(f, v)}</td>`;
+  };
+  const head = `<thead><tr><th scope="col">${opts.titulo||'Concepto'}</th>${cols.map(c=>`<th scope="col" class="num${c.sep?' col-sep':''}">${c.h}</th>`).join('')}</tr></thead>`;
+  const body = filas.map(f=>{
+    if(f.sec) return `<tr class="er-sec"><th scope="row" colspan="${n}">${f.sec}</th></tr>`;
+    const cls = [f.sub?'subtotal-row':'', f.ind?'er-ind':'', f.big?'er-big':''].filter(Boolean).join(' ');
+    return `<tr${cls?` class="${cls}"`:''}><th scope="row"${f.bold?' style="font-weight:700;"':''}>${f.l}</th>${cols.map(c=>celda(f, c)).join('')}</tr>`;
+  }).join('');
+  return head + `<tbody>${body}</tbody>`;
+}
+// Resultados muestra solo el mes elegido (para comparar meses está el
+// Resumen anual).
+function columnasMes(mes){
+  return [{h:mesLabel(mes), x:estadoResultadosMes(mes), bold:true}];
+}
+function renderEstadoResultadosMes(mes, obrasExcedidas, pendientes){
+  const cols = columnasMes(mes);
+  const x = cols[0].x;
+  const color = (v)=> v>=0 ? 'var(--good)' : 'var(--bad)';
+  document.getElementById('res-kpi-row').innerHTML = `
+    <div class="card kpi"><div class="kpi-label">Ventas netas (sin IVA)</div><div class="kpi-value">${fmtRedondo(x.ventasNetas)}</div><div class="kpi-note">Ventas totales ${fmtRedondo(x.ventasTotales)} · ${x.cobros} cobro(s)</div></div>
+    <div class="card kpi"><div class="kpi-label">Resultado neto</div><div class="kpi-value" style="color:${color(x.resultadoNeto)};">${fmtRedondo(x.resultadoNeto)}</div><div class="kpi-note">Margen neto ${x.margenNetoPct===null?'—':pctNum(x.margenNetoPct*100)+'%'}</div></div>
+    <div class="card kpi"><div class="kpi-label">Flujo neto (plata)</div><div class="kpi-value" style="color:${color(x.flujoNeto)};">${fmtRedondo(x.flujoNeto)}</div><div class="kpi-note">Entró ${fmtRedondo(x.totalEntradas)} · salió ${fmtRedondo(x.totalSalidas)}</div></div>
+    <div class="card kpi"><div class="kpi-label">Saldo de IVA del mes</div><div class="kpi-value" style="color:${x.saldoIva>=0?'var(--bad)':'var(--good)'};">${fmtRedondo(Math.abs(x.saldoIva))}</div><div class="kpi-note">${x.saldoIva>=0?'A pagar':'A favor'}</div></div>`;
+  document.getElementById('res-er').innerHTML = tablaEstadoHtml(filasEstadoResultados(x), cols, fmt);
+  document.getElementById('res-flujo').innerHTML = tablaEstadoHtml(filasFlujo(cols.filter(c=>c.x).map(c=>c.x)), cols, fmt);
+  document.getElementById('res-impuestos').innerHTML = tablaEstadoHtml(filasImpuestos(), cols, fmt);
+  const pctTxtI = (v)=> v===null ? '—' : `${pctNum(v*100)}%`;
+  const porCobrar = state.obras.filter(o=>!o.sinCobrosPendientes).reduce((a,o)=>a + Math.max(0, o.ingresos.facturado - obraCobradoCancelado(o)), 0);
+  const porPagar = pendientes.reduce((a,p)=>a + pagoSaldo(p), 0);
+  document.getElementById('res-indicadores').innerHTML = `
+    <div class="card kpi"><div class="kpi-label">Margen bruto</div><div class="kpi-value">${pctTxtI(x.margenBrutoPct)}</div><div class="kpi-note">Margen bruto sobre ventas netas</div></div>
+    <div class="card kpi"><div class="kpi-label">Margen neto</div><div class="kpi-value" style="color:${x.margenNetoPct===null?'inherit':color(x.margenNetoPct)};">${pctTxtI(x.margenNetoPct)}</div><div class="kpi-note">Resultado neto sobre ventas netas</div></div>
+    <div class="card kpi"><div class="kpi-label">Gastos fijos / ventas</div><div class="kpi-value">${pctTxtI(x.estructuraPct)}</div><div class="kpi-note">Gastos fijos de estructura sobre ventas netas</div></div>
+    <div class="card kpi"><div class="kpi-label">Punto de equilibrio</div><div class="kpi-value">${x.puntoEquilibrio===null?'—':fmtRedondo(x.puntoEquilibrio)}</div><div class="kpi-note">Ventas netas del mes para cubrir los gastos fijos</div></div>
+    <div class="card kpi"><div class="kpi-label">Por cobrar</div><div class="kpi-value">${fmtRedondo(porCobrar)}</div><div class="kpi-note">Saldo presupuestado sin cobrar, todas las obras</div></div>
+    <div class="card kpi"><div class="kpi-label">Por pagar este mes</div><div class="kpi-value">${fmtRedondo(porPagar)}</div><div class="kpi-note">${pendientes.length} pago(s) pendiente(s) o programado(s)</div></div>
+    <div class="card kpi"><div class="kpi-label">Obras excedidas este mes</div><div class="kpi-value" style="color:${obrasExcedidas.length?'var(--bad)':'var(--good)'};">${obrasExcedidas.length}</div><div class="kpi-note">${obrasExcedidas.length ? obrasExcedidas.map(o=>o.code).join(', ') : 'Ninguna'}</div></div>`;
+}
+function imprimirResultadosMes(){
+  const mes = document.getElementById('res-mes').value;
+  const cols = columnasMes(mes), x = cols[0].x;
+  const titulo = (t)=> `<h4 style="margin:16px 0 4px;font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:#6B7573;">${t}</h4>`;
+  const header = printHeaderHtml('RESULTADOS DEL MES', mesLabel(mes), [`Ventas netas ${fmt(x.ventasNetas)} · Resultado neto ${fmt(x.resultadoNeto)}`, `Flujo neto ${fmt(x.flujoNeto)}`]);
+  const ind = filasIndicadores();
+  abrirVentanaImpresion(`Resultados ${mes}`, `${header}
+    <style>td,th{font-size:10.5px;padding:4px 6px;} .er-sec th{background:#F1F4F3;text-align:left;} .er-ind th{padding-left:16px;font-weight:400;} .subtotal-row th,.subtotal-row td{font-weight:700;} th[scope=row]{text-align:left;}</style>
+    ${titulo('1. Estado de resultados (sin IVA)')}<table>${tablaEstadoHtml(filasEstadoResultados(x), cols, fmt)}</table>
+    ${titulo('2. Flujo de fondos (con IVA)')}<table>${tablaEstadoHtml(filasFlujo(cols.filter(c=>c.x).map(c=>c.x)), cols, fmt)}</table>
+    ${titulo('3. IVA y otros impuestos')}<table>${tablaEstadoHtml(filasImpuestos(), cols, fmt)}</table>
+    ${titulo('4. Indicadores')}<table>${tablaEstadoHtml(ind, cols, fmt)}</table>`);
+}
+// Alícuotas de la empresa: Ganancias (estimado) e impuesto a los débitos y
+// créditos (sobre lo que pasa por el banco). Se guardan en los datos de la
+// empresa.
+function openModalImpuestosConfig(){
+  const c = impuestosConfig();
+  modalEl.innerHTML = `<h3>Alícuotas de impuestos</h3><div class="modal-sub">Se usan en Resultados y en el Resumen anual. El IIBB sale de cada obra (alícuota de su presupuesto, o la editada en la obra).</div>
+    <div class="form-grid">
+      <div class="field"><label>Impuesto a las ganancias (%)</label><input id="f-imp-gan" class="mono-in" type="number" step="0.01" min="0" value="${c.gananciasPct}"><div class="hint" style="margin-top:4px;">Se estima sobre el resultado antes de Ganancias</div></div>
+      <div class="field"><label>Imp. débitos y créditos (%)</label><input id="f-imp-dc" class="mono-in" type="number" step="0.01" min="0" value="${c.debCredPct}"><div class="hint" style="margin-top:4px;">Sobre cobros y pagos que no fueron en efectivo</div></div>
+    </div>
+    <div class="modal-actions"><button class="btn btn-ghost" onclick="closeModal()">Cancelar</button><button class="btn btn-primary" onclick="submitImpuestosConfig()">Guardar</button></div>`;
+  overlay.classList.add('open');
+}
+function submitImpuestosConfig(){
+  const gan = +document.getElementById('f-imp-gan').value, dc = +document.getElementById('f-imp-dc').value;
+  if(!(gan>=0) || !(dc>=0)){ alert('Cargá porcentajes válidos'); return; }
+  state.datosEmpresa.impuestosConfig = {gananciasPct:r2(gan), debCredPct:Math.round(dc*1000)/1000};
+  marcarEditadoDatosEmpresa();
+  closeModal(); renderAll(); toast('Alícuotas guardadas');
 }
 
 function renderAllSinGuardar(){ renderDashboard(); renderObraLista(); if(!document.getElementById('obra-sub-detalle').classList.contains('hidden')) renderObraDetail(); renderJornales(); renderOrdenes(); renderFima(); renderStock(); renderPagos(); renderResultados(); renderAnual(); renderMas(); }
@@ -6370,32 +6685,12 @@ function renderAsistenciaDia(){
 }
 
 /* ======================= RESUMEN ANUAL ======================= */
-// Los 12 meses de un año lado a lado con los mismos números que Resultados
-// (cobros y pagos efectivamente hechos, ver computeMesResultado), separados
-// por tipo de gasto, más el comparativo con el año anterior y las obras
-// del año.
-const FILAS_EGRESO_ANUAL = [
-  {clave:'obra', label:'Gastos de obra'}, {clave:'fijos', label:'Costos fijos'}, {clave:'sueldos', label:'Sueldos y jornales'},
-  {clave:'variables', label:'Gastos variables'}, {clave:'stock', label:'Compras de stock'},
-];
-function claveEgresoAnual(p){
-  if(p.tipo==='obra') return 'obra';
-  if(p.tipo==='variable') return 'variables';
-  if(p.tipo==='stock') return 'stock';
-  return p.categoria==='sueldo' ? 'sueldos' : 'fijos';
-}
+// Los mismos cuatro cuadros de Resultados (ver estadoResultadosMes), con los
+// 12 meses del año lado a lado, el total del año (= suma de los meses) y el
+// total del año anterior con su variación, más las obras del año.
 function resumenDelAnio(anio){
-  const meses = [...Array(12)].map((_,i)=>`${anio}-${String(i+1).padStart(2,'0')}`);
-  const porMes = meses.map(m=>{
-    const r = computeMesResultado(m);
-    const eg = {obra:0, fijos:0, sueldos:0, variables:0, stock:0};
-    r.egresosPagos.forEach(ev=>{ eg[claveEgresoAnual(ev.pago)] += ev.monto; });
-    r.egresosJornales.forEach(mv=>{ eg.sueldos += mv.monto; });
-    return {mes:m, ingresos:r.totalIngresos, egresos:eg, totalEgresos:r.totalEgresos, resultado:r.resultado};
-  });
-  const tot = {ingresos:0, totalEgresos:0, resultado:0, egresos:{obra:0, fijos:0, sueldos:0, variables:0, stock:0}};
-  porMes.forEach(x=>{ tot.ingresos+=x.ingresos; tot.totalEgresos+=x.totalEgresos; tot.resultado+=x.resultado; Object.keys(tot.egresos).forEach(k=>tot.egresos[k]+=x.egresos[k]); });
-  return {anio, porMes, tot};
+  const porMes = [...Array(12)].map((_,i)=> estadoResultadosMes(`${anio}-${String(i+1).padStart(2,'0')}`));
+  return {anio, porMes, tot: sumarEstados(porMes, anio)};
 }
 function aniosConDatos(){
   const fechas = [...allIngresosList().map(i=>i.fecha), ...allPagoEventos().map(e=>e.fecha), today()].filter(Boolean);
@@ -6407,15 +6702,21 @@ function obrasDelAnio(anio){
     (o.ingresosList||[]).some(i=>(i.fecha||'').startsWith(anio)) ||
     state.pagos.some(p=>p.obraId===o.id && (p.pagosRealizados||[]).some(pr=>pr.aplicado!==false && (pr.fecha||'').startsWith(anio)))
   ).map(o=>{
-    const cobrado = (o.ingresosList||[]).reduce((a,i)=>a+i.monto,0);
-    const costo = obraRealTotal(o);
-    const resultado = cobrado - costo;
-    const desvio = obraSinPresupuesto(o) ? null : (obraRealSinIvaTotal(o)/obraPresTotal(o) - 1);
-    return {o, cobrado, costo, resultado, margen: cobrado>0 ? resultado/cobrado : null, desvio};
-  }).sort((a,b)=>b.resultado-a.resultado);
+    const er = obraEstadoResultados(o);
+    const desvio = obraSinPresupuesto(o) ? null : (er.costosTotal/obraPresTotal(o) - 1);
+    return {o, ventasTotales:er.ventasTotales, ventas:er.ventas, costos:er.costosTotal, ganancia:er.gananciaNeta, margen: er.ventas>MEDIO_CENTAVO ? er.gananciaNeta/er.ventas : null, desvio};
+  }).sort((a,b)=>b.ganancia-a.ganancia);
 }
 const pctTxt = (x)=> x===null || !isFinite(x) ? '—' : `${x>=0?'+':''}${Math.round(x*100)}%`;
 let anioResumen = null;
+function columnasAnio(r, prev){
+  return [
+    ...r.porMes.map((x,i)=>({h:MES_CORTO[i], x})),
+    {h:`Total ${r.anio}`, x:r.tot, sep:true, bold:true},
+    {h:`Total ${prev.anio}`, x:prev.tot, sep:true},
+    {h:'Var.', var:[12,13]},
+  ];
+}
 function renderAnual(){
   const sel = document.getElementById('anual-anio'); if(!sel) return;
   const anios = aniosConDatos();
@@ -6423,60 +6724,57 @@ function renderAnual(){
   sel.innerHTML = anios.map(a=>`<option ${a===anioResumen?'selected':''}>${a}</option>`).join('');
   const r = resumenDelAnio(anioResumen);
   const prev = resumenDelAnio(String(+anioResumen-1));
-  const hayPrev = prev.tot.ingresos>0 || prev.tot.totalEgresos>0;
-  const vs = (act, ant)=> hayPrev ? `vs. ${+anioResumen-1}: ${fmtRedondo(ant)}${ant? ` (${pctTxt(act/ant-1)})`:''}` : 'Sin datos del año anterior';
-  const margen = r.tot.ingresos>0 ? r.tot.resultado/r.tot.ingresos : null;
+  const t = r.tot, p = prev.tot;
+  const hayPrev = p.ventasTotales>MEDIO_CENTAVO || p.totalSalidas>MEDIO_CENTAVO;
+  const vs = (act, ant)=> hayPrev ? `${prev.anio}: ${fmtRedondo(ant)}${Math.abs(ant)>=MEDIO_CENTAVO ? ` (${pctTxt((act-ant)/Math.abs(ant))})` : ''}` : 'Sin datos del año anterior';
+  const color = (v)=> v>=0 ? 'var(--good)' : 'var(--bad)';
   document.getElementById('anual-kpis').innerHTML = `
-    <div class="card kpi"><div class="kpi-label">Ingresos del año</div><div class="kpi-value">${fmtRedondo(r.tot.ingresos)}</div><div class="kpi-note">${vs(r.tot.ingresos, prev.tot.ingresos)}</div></div>
-    <div class="card kpi"><div class="kpi-label">Egresos del año</div><div class="kpi-value">${fmtRedondo(r.tot.totalEgresos)}</div><div class="kpi-note">${vs(r.tot.totalEgresos, prev.tot.totalEgresos)}</div></div>
-    <div class="card kpi"><div class="kpi-label">Resultado del año</div><div class="kpi-value" style="color:${r.tot.resultado>=0?'var(--good)':'var(--bad)'};">${fmtRedondo(r.tot.resultado)}</div><div class="kpi-note">${vs(r.tot.resultado, prev.tot.resultado)}</div></div>
-    <div class="card kpi"><div class="kpi-label">Margen</div><div class="kpi-value">${margen===null?'—':Math.round(margen*100)+'%'}</div><div class="kpi-note">Resultado sobre ingresos</div></div>`;
-  // Gráfico: ingresos y egresos de cada mes
-  const max = Math.max(1, ...r.porMes.map(x=>Math.max(x.ingresos, x.totalEgresos)));
+    <div class="card kpi"><div class="kpi-label">Ventas netas del año</div><div class="kpi-value">${fmtRedondo(t.ventasNetas)}</div><div class="kpi-note">${vs(t.ventasNetas, p.ventasNetas)}</div></div>
+    <div class="card kpi"><div class="kpi-label">Resultado neto del año</div><div class="kpi-value" style="color:${color(t.resultadoNeto)};">${fmtRedondo(t.resultadoNeto)}</div><div class="kpi-note">${vs(t.resultadoNeto, p.resultadoNeto)}</div></div>
+    <div class="card kpi"><div class="kpi-label">Flujo neto del año</div><div class="kpi-value" style="color:${color(t.flujoNeto)};">${fmtRedondo(t.flujoNeto)}</div><div class="kpi-note">${vs(t.flujoNeto, p.flujoNeto)}</div></div>
+    <div class="card kpi"><div class="kpi-label">Margen neto</div><div class="kpi-value">${t.margenNetoPct===null?'—':pctNum(t.margenNetoPct*100)+'%'}</div><div class="kpi-note">${hayPrev && p.margenNetoPct!==null ? `${prev.anio}: ${pctNum(p.margenNetoPct*100)}%` : 'Resultado neto sobre ventas netas'}</div></div>`;
+  // Gráfico: ventas netas vs. costos y gastos (todo sin IVA) de cada mes
+  const gastos = (x)=> x.ventasNetas - x.resultadoNeto;
+  const max = Math.max(1, ...r.porMes.map(x=>Math.max(x.ventasNetas, gastos(x))));
+  const alto = (v)=> Math.round(Math.max(0, v)/max*100);
   document.getElementById('anual-grafico').innerHTML = `
-    <div class="anual-barras">${r.porMes.map((x,i)=>`<div class="anual-mes" title="${mesLabel(x.mes)} — ingresos ${fmt(x.ingresos)} · egresos ${fmt(x.totalEgresos)}">
-      <div class="anual-par"><div class="anual-bar ing" style="height:${Math.round(x.ingresos/max*100)}%"></div><div class="anual-bar eg" style="height:${Math.round(x.totalEgresos/max*100)}%"></div></div>
+    <div class="anual-barras">${r.porMes.map((x,i)=>`<div class="anual-mes" title="${mesLabel(x.mes)} — ventas netas ${fmt(x.ventasNetas)} · costos y gastos ${fmt(gastos(x))} · resultado neto ${fmt(x.resultadoNeto)}">
+      <div class="anual-par"><div class="anual-bar ing" style="height:${alto(x.ventasNetas)}%"></div><div class="anual-bar eg" style="height:${alto(gastos(x))}%"></div></div>
       <div class="anual-lbl">${MES_CORTO[i]}</div></div>`).join('')}</div>
-    <div class="anual-leyenda"><span><i class="ing"></i>Ingresos</span><span><i class="eg"></i>Egresos</span></div>`;
-  // Tabla de 12 meses
-  const celdas = (fn, cls)=> r.porMes.map(x=>`<td class="num ${cls||''}">${fn(x) ? fmtRedondo(fn(x)) : '<span style="color:var(--muted-2);">—</span>'}</td>`).join('');
-  const fila = (label, fn, totVal, cls, estilo)=> `<tr class="${cls||''}"${estilo?` style="${estilo}"`:''}><th scope="row">${label}</th>${celdas(fn)}<td class="num" style="font-weight:700;">${fmtRedondo(totVal)}</td></tr>`;
-  document.getElementById('anual-tabla').innerHTML = `
-    <thead><tr><th scope="col">Concepto</th>${MES_CORTO.map(m=>`<th scope="col" class="num">${m}</th>`).join('')}<th scope="col" class="num">Total</th></tr></thead>
-    <tbody>
-      ${fila('Ingresos (cobrado)', x=>x.ingresos, r.tot.ingresos, '', 'color:var(--good);font-weight:600;')}
-      ${FILAS_EGRESO_ANUAL.map(f=>fila(f.label, x=>x.egresos[f.clave], r.tot.egresos[f.clave])).join('')}
-      ${fila('Total egresos', x=>x.totalEgresos, r.tot.totalEgresos, 'subtotal-row')}
-    </tbody>
-    <tfoot>${`<tr class="subtotal-row"><th scope="row">Resultado</th>${r.porMes.map(x=>`<td class="num" style="color:${x.resultado>=0?'var(--good)':'var(--bad)'};">${x.resultado?fmtRedondo(x.resultado):'—'}</td>`).join('')}<td class="num" style="color:${r.tot.resultado>=0?'var(--good)':'var(--bad)'};">${fmtRedondo(r.tot.resultado)}</td></tr>`}</tfoot>`;
+    <div class="anual-leyenda"><span><i class="ing"></i>Ventas netas</span><span><i class="eg"></i>Costos, gastos e impuestos</span></div>`;
+  const cols = columnasAnio(r, prev);
+  document.getElementById('anual-er').innerHTML = tablaEstadoHtml(filasEstadoResultados(t), cols, fmtRedondo);
+  document.getElementById('anual-flujo').innerHTML = tablaEstadoHtml(filasFlujo([...r.porMes, p]), cols, fmtRedondo);
+  document.getElementById('anual-impuestos').innerHTML = tablaEstadoHtml(filasImpuestos(), cols, fmtRedondo);
+  document.getElementById('anual-indicadores').innerHTML = tablaEstadoHtml(filasIndicadores(), cols, fmtRedondo);
   // Obras del año
   const obras = obrasDelAnio(anioResumen);
   document.getElementById('anual-obras').innerHTML = obras.length ? obras.map(x=>`<tr>
       <td><span class="link-btn" onclick="goToObra('${x.o.id}')"><span class="obra-code">${x.o.code}</span></span></td>
       <td>${x.o.cliente||'—'}</td><td>${x.o.estado||'—'}</td>
-      <td class="num">${fmt(x.cobrado)}</td><td class="num">${fmt(x.costo)}</td>
-      <td class="num" style="color:${x.resultado>=0?'var(--good)':'var(--bad)'};font-weight:600;">${fmt(x.resultado)}</td>
+      <td class="num">${fmt(x.ventasTotales)}</td><td class="num">${fmt(x.ventas)}</td><td class="num">${fmt(x.costos)}</td>
+      <td class="num" style="color:${x.ganancia>=0?'var(--good)':'var(--bad)'};font-weight:600;">${fmt(x.ganancia)}</td>
       <td class="num">${x.margen===null?'—':Math.round(x.margen*100)+'%'}</td>
       <td class="num" style="color:${x.desvio!==null&&x.desvio>0?'var(--bad)':'inherit'};">${x.desvio===null?'Sin presupuesto':pctTxt(x.desvio)}</td>
-    </tr>`).join('') : `<tr class="empty-row"><td colspan="8">No hay obras con movimientos en ${anioResumen}</td></tr>`;
+    </tr>`).join('') : `<tr class="empty-row"><td colspan="9">No hay obras con movimientos en ${anioResumen}</td></tr>`;
 }
 function setAnioResumen(a){ anioResumen = a; renderAnual(); }
 function imprimirAnual(){
   const r = resumenDelAnio(anioResumen);
+  const prev = resumenDelAnio(String(+anioResumen-1));
+  const cols = columnasAnio(r, prev);
   const obras = obrasDelAnio(anioResumen);
-  const filaPdf = (label, fn, tot, bold)=> `<tr${bold?' style="font-weight:700;"':''}><td>${label}</td>${r.porMes.map(x=>`<td class="num">${fn(x)?fmtRedondo(fn(x)):'—'}</td>`).join('')}<td class="num" style="font-weight:700;">${fmtRedondo(tot)}</td></tr>`;
-  const header = printHeaderHtml('RESUMEN ANUAL', anioResumen, [`Ingresos ${fmtRedondo(r.tot.ingresos)} · Egresos ${fmtRedondo(r.tot.totalEgresos)}`, `Resultado ${fmtRedondo(r.tot.resultado)}`]);
+  const titulo = (t)=> `<h4 style="margin:16px 0 4px;font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:#6B7573;">${t}</h4>`;
+  const header = printHeaderHtml('RESUMEN ANUAL', anioResumen, [`Ventas netas ${fmtRedondo(r.tot.ventasNetas)} · Resultado neto ${fmtRedondo(r.tot.resultadoNeto)}`, `Flujo neto ${fmtRedondo(r.tot.flujoNeto)}`]);
   abrirVentanaImpresion(`Resumen anual ${anioResumen}`, `${header}
-    <style>@page{size:landscape} body{max-width:none} td,th{font-size:10.5px;padding:5px 6px;}</style>
-    <table><thead><tr><th>Concepto</th>${MES_CORTO.map(m=>`<th class="num">${m}</th>`).join('')}<th class="num">Total</th></tr></thead><tbody>
-      ${filaPdf('Ingresos (cobrado)', x=>x.ingresos, r.tot.ingresos)}
-      ${FILAS_EGRESO_ANUAL.map(f=>filaPdf(f.label, x=>x.egresos[f.clave], r.tot.egresos[f.clave])).join('')}
-      ${filaPdf('Total egresos', x=>x.totalEgresos, r.tot.totalEgresos, true)}
-      ${filaPdf('Resultado', x=>x.resultado, r.tot.resultado, true)}
-    </tbody></table>
-    <h4 style="margin:18px 0 0;font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:#6B7573;">Obras del año</h4>
-    <table><thead><tr><th>Obra</th><th>Cliente</th><th>Estado</th><th class="num">Cobrado</th><th class="num">Costo real</th><th class="num">Resultado</th><th class="num">Margen</th><th class="num">Desvío</th></tr></thead><tbody>
-      ${obras.map(x=>`<tr><td>${x.o.code}</td><td>${x.o.cliente||'—'}</td><td>${x.o.estado||'—'}</td><td class="num">${fmt(x.cobrado)}</td><td class="num">${fmt(x.costo)}</td><td class="num">${fmt(x.resultado)}</td><td class="num">${x.margen===null?'—':Math.round(x.margen*100)+'%'}</td><td class="num">${x.desvio===null?'—':pctTxt(x.desvio)}</td></tr>`).join('') || '<tr><td colspan="8">Sin obras con movimientos</td></tr>'}
+    <style>@page{size:landscape} body{max-width:none} td,th{font-size:9px;padding:3px 4px;} .er-sec th{background:#F1F4F3;text-align:left;} .er-ind th{padding-left:12px;font-weight:400;} .subtotal-row th,.subtotal-row td{font-weight:700;} th[scope=row]{text-align:left;}</style>
+    ${titulo('1. Estado de resultados (sin IVA)')}<table>${tablaEstadoHtml(filasEstadoResultados(r.tot), cols, fmtRedondo)}</table>
+    ${titulo('2. Flujo de fondos (con IVA)')}<table>${tablaEstadoHtml(filasFlujo([...r.porMes, prev.tot]), cols, fmtRedondo)}</table>
+    ${titulo('3. IVA y otros impuestos')}<table>${tablaEstadoHtml(filasImpuestos(), cols, fmtRedondo)}</table>
+    ${titulo('4. Indicadores')}<table>${tablaEstadoHtml(filasIndicadores(), cols, fmtRedondo)}</table>
+    ${titulo('Obras del año')}
+    <table><thead><tr><th>Obra</th><th>Cliente</th><th>Estado</th><th class="num">Ventas totales</th><th class="num">Ventas netas</th><th class="num">Costos sin IVA</th><th class="num">Ganancia neta</th><th class="num">Margen</th><th class="num">Desvío</th></tr></thead><tbody>
+      ${obras.map(x=>`<tr><td>${x.o.code}</td><td>${x.o.cliente||'—'}</td><td>${x.o.estado||'—'}</td><td class="num">${fmt(x.ventasTotales)}</td><td class="num">${fmt(x.ventas)}</td><td class="num">${fmt(x.costos)}</td><td class="num">${fmt(x.ganancia)}</td><td class="num">${x.margen===null?'—':Math.round(x.margen*100)+'%'}</td><td class="num">${x.desvio===null?'—':pctTxt(x.desvio)}</td></tr>`).join('') || '<tr><td colspan="9">Sin obras con movimientos</td></tr>'}
     </tbody></table>`);
 }
 

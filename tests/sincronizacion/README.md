@@ -16,6 +16,7 @@ git show <commit-viejo>:index.html | sed -e "s#^const STATE_API_URL = '.*';#cons
 node sync-tests.js
 node funciones-tests.js   # costos fijos, adelantos, firmas/OP, buscador
 node iva-tests.js         # estado de resultados sin IVA, cuadro de IVA, retenciones/percepciones (X-790)
+node resultados-tests.js  # Resultados del mes y Resumen anual: estado de resultados, flujo, impuestos, indicadores
 ```
 
 (`nuevo.html` / `viejo.html` son copias generadas — no se commitean.)
