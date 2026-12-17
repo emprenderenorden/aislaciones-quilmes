@@ -1621,3 +1621,19 @@ principio de `backend-AppsScript.gs`).
     detalle en otra obra con 2,5 h y eliminarla; historial, cuadro de la
     obra, PDF con fechas; Quitar borra las cargas. `sync-tests.js` y
     `funciones-tests.js` siguen pasando.
+- **Nuevo (17/12): pago semanal para el personal por día.** En Editar
+  trabajador, si es "Por día (en negro)", aparece "Se le paga": Por
+  quincena (como siempre) o Por semana (`esPagoSemanal`). Se guarda como
+  `valores.pagoSemanal = 1` dentro del mismo `configJSON` que el backend ya
+  conserva — sin redeploy. Solo cambia el detalle de sueldo (pantalla y
+  PDF): semana a semana, de lunes a domingo, recortando la primera y la
+  última al mes (`semanasDelMes`, `desgloseSemanas`, `desgloseSemanalHtml`).
+  Días, horas extra y viaje van por su fecha; bonos y adelantos de ese mes
+  por su fecha (si su fecha es de otro mes, a la primera semana de la
+  quincena elegida al cargarlos). Si los adelantos superan una semana,
+  queda en $0. La tabla general de Jornales y las filas de quincena de
+  Costos fijos siguen por quincena. Probado en Chromium: alta y edición
+  desde el formulario, 5 semanas de diciembre con primera y última
+  parciales, días/horas/viaje/bono/adelanto en su semana, total del mes =
+  1ª + 2ª quincena, volver a quincenal. `sync-tests.js` y
+  `funciones-tests.js` siguen pasando.

@@ -1082,6 +1082,12 @@ const today = ()=> new Date().toISOString().slice(0,10);
 const VALORES_JORNALES_DEFAULT = {horaExtra:10000, viaje:80000, descuentoAusencia:100000, presentismo:0, faltasPermitidas:0};
 function valoresJornales(){ return {...VALORES_JORNALES_DEFAULT, ...((state.datosEmpresa && state.datosEmpresa.valoresJornales) || {})}; }
 const tieneValor = (v)=> v!==undefined && v!==null && v!=='' && !isNaN(+v);
+// Personal por día: se le paga por quincena (como siempre) o por semana.
+// Solo cambia el detalle de sueldo (semana a semana); la tabla general de
+// Jornales y las filas de quincena de Costos fijos siguen por quincena.
+// Se guarda dentro de `valores` (valores.pagoSemanal = 1) para viajar en el
+// mismo configJSON que el backend ya conserva, sin redeploy.
+const esPagoSemanal = (t)=> !!(t && esPorDia(t) && t.valores && +t.valores.pagoSemanal===1);
 function valorJornal(trabajador, clave){
   const propio = trabajador && trabajador.valores ? trabajador.valores[clave] : undefined;
   return tieneValor(propio) ? +propio : (+valoresJornales()[clave] || 0);
@@ -3013,7 +3019,81 @@ function sueldoPorQuincena(trabajador, mes){
 function jornalesQuincenaTotal(mes, q){
   return state.trabajadores.reduce((a,t)=>a+desgloseQuincena(t, mes, q).total, 0);
 }
+// Semanas (lunes a domingo) que tocan el mes, recortadas al mes: una semana
+// que arranca en un mes y termina en otro muestra solo los días de este.
+function semanasDelMes(mes){
+  const ini = mes+'-01';
+  const fin = addDays(addDays(ini, 32).slice(0,8)+'01', -1);
+  const out = [];
+  for(let lunes = mondayOf(ini); lunes<=fin; lunes = addDays(lunes, 7)){
+    const desde = lunes<ini ? ini : lunes;
+    const dom = addDays(lunes, 6);
+    const hasta = dom>fin ? fin : dom;
+    out.push({desde, hasta, parcial: desde!==lunes || hasta!==dom});
+  }
+  return out;
+}
+// Desglose semana a semana del personal por día que cobra semanal. Días
+// trabajados, horas extra y días de viaje van por su fecha; bonos y
+// adelantos que se cobran/descuentan este mes, por su fecha (si su fecha cae
+// en otro mes, en la primera semana de la quincena elegida al cargarlos).
+function desgloseSemanas(t, mes){
+  const semanas = semanasDelMes(mes);
+  const enSemana = (fecha)=> semanas.findIndex(w=>fecha>=w.desde && fecha<=w.hasta);
+  const primeraDeQuincena = (q)=> Math.max(0, enSemana(mes+(q===2?'-16':'-01')));
+  const idx = (fecha, q)=> (fecha && fecha.slice(0,7)===mes) ? enSemana(fecha) : primeraDeQuincena(Number(q)===2?2:1);
+  const filas = semanas.map(w=>({...w, dias:0, ausentes:[], viaje:0, horas:[], bonos:[], adelantos:[]}));
+  const viajeObra = (obraId)=>{ const o = getObra(obraId); return !!(o && o.jornalesConfig && o.jornalesConfig.viaje && o.jornalesConfig.viaje[t.id]); };
+  state.jornales.forEach(row=>{
+    if(row.trabajadorId!==t.id) return;
+    row.dias.forEach((cell,i)=>{
+      const fecha = addDays(row.semanaInicio, i);
+      if(fecha.slice(0,7)!==mes) return;
+      const k = enSemana(fecha); if(k<0) return;
+      if(cell.estado==='trabajado'){ filas[k].dias++; if(cell.obraId && viajeObra(cell.obraId)) filas[k].viaje++; }
+      if(cell.estado==='ausente') filas[k].ausentes.push(fecha);
+    });
+  });
+  horasExtraItems(t.id, mes).forEach(h=>{ const k = enSemana(h.fecha); if(k>=0) filas[k].horas.push(h); });
+  todosLosBonos().filter(b=>b.trabajadorId===t.id && b.periodo===mes).forEach(b=>filas[idx(b.fecha, b.quincena)].bonos.push(b));
+  state.pagos.filter(p=>esAdelanto(p) && p.trabajadorId===t.id && p.descuentaPeriodo===mes).forEach(a=>filas[idx(a.fechaPago||a.fechaFactura, a.descuentaQuincena)].adelantos.push(a));
+  const valorDia = +t.valorDia||0, valorHora = valorJornal(t,'horaExtra'), valorViaje = valorJornal(t,'viaje');
+  filas.forEach(f=>{
+    f.base = f.dias*valorDia;
+    f.horasTotal = f.horas.reduce((a,h)=>a+h.horas,0);
+    f.montoHoras = f.horasTotal*valorHora;
+    f.montoViaje = f.viaje*valorViaje;
+    f.totalBonos = f.bonos.reduce((a,b)=>a+(Number(b.monto)||0),0);
+    f.totalAdelantos = f.adelantos.reduce((a,p)=>a+p.monto,0);
+    const subtotal = f.base + f.montoHoras + f.montoViaje + f.totalBonos;
+    f.topeAdelantos = f.totalAdelantos > subtotal;
+    f.total = subtotal - Math.min(subtotal, f.totalAdelantos);
+  });
+  return {filas, valorDia, valorHora, valorViaje};
+}
+function desgloseSemanalHtml(t, mes){
+  const fila = (txt, monto, signo)=> `<tr><td>${txt}</td><td class="num">${signo||''}${fmt(monto)}</td></tr>`;
+  const nota = (txt)=> `<tr class="desglose-nota"><td colspan="2" style="color:#6B7573;font-size:12px;padding-left:18px;">${txt}</td></tr>`;
+  const {filas, valorDia, valorHora, valorViaje} = desgloseSemanas(t, mes);
+  const total = filas.reduce((a,f)=>a+f.total,0);
+  return `<table class="desglose-sueldo"><tbody>
+    <tr><td colspan="2" style="color:#6B7573;font-size:12px;">Se le paga por semana (lunes a domingo). La tabla de Jornales lo sigue mostrando por quincena.</td></tr>
+    ${filas.map((f,i)=>`<tr class="subtotal-row"><td colspan="2">Semana ${i+1} (${fmtDiaMes(f.desde)} al ${fmtDiaMes(f.hasta)}${f.parcial?', parcial':''})</td></tr>
+      ${fila(`Días trabajados (${f.dias} × ${fmt(valorDia)})`, f.base)}
+      ${f.ausentes.length ? nota(`Ausente (no se paga): ${f.ausentes.map(fmtDiaMes).join(', ')}`) : ''}
+      ${fila(`Horas extra (${fmtHoras(f.horasTotal)} h × ${fmt(valorHora)})`, f.montoHoras, '+ ')}
+      ${f.horas.map(h=>nota(h.sinFecha
+        ? `Obra ${getObra(h.obraId)?.code||''}: ${fmtHoras(h.horas)} h cargadas sin fecha (cuentan en el inicio de la obra, ${fmtDiaMes(h.fecha)}) — ${fmt(h.horas*valorHora)}`
+        : `${fmtDiaMes(h.fecha)} · obra ${getObra(h.obraId)?.code||''}: ${fmtHoras(h.horas)} h${h.nota?' — '+escHtml(h.nota):''} — ${fmt(h.horas*valorHora)}`)).join('')}
+      ${f.viaje ? fila(`Días de viaje (${f.viaje} × ${fmt(valorViaje)})`, f.montoViaje, '+ ') : ''}
+      ${f.bonos.map(b=>fila(`Bono obra ${getObra(b.obraId)?.code||''}${b.nota?' — '+escHtml(b.nota):''}`, Number(b.monto)||0, '+ ')).join('')}
+      ${f.adelantos.map(a=>fila(`Adelanto del ${fmtFecha(a.fechaPago||a.fechaFactura)}${a.nota?' — '+escHtml(a.nota):''}`, a.monto, '− ')).join('')}
+      ${f.topeAdelantos ? nota('Los adelantos superan lo que cobra en la semana: queda en $0.') : ''}
+      <tr style="font-weight:700;"><td>Total semana ${i+1}</td><td class="num">${fmt(f.total)}</td></tr>`).join('')}
+    <tr class="subtotal-row" style="font-size:14px;"><td>Total del mes</td><td class="num">${fmt(total)}</td></tr></tbody></table>`;
+}
 function desgloseSueldoHtml(t, mes){
+  if(esPagoSemanal(t)) return desgloseSemanalHtml(t, mes);
   const fila = (txt, monto, signo, cls)=> `<tr${cls?` class="${cls}"`:''}><td>${txt}</td><td class="num">${signo||''}${fmt(monto)}</td></tr>`;
   const nota = (txt)=> `<tr class="desglose-nota"><td colspan="2" style="color:#6B7573;font-size:12px;padding-left:18px;">${txt}</td></tr>`;
   const bloque = (q)=>{
@@ -3342,6 +3422,7 @@ function openModalTrabajador(id){
       <div class="field"><label>Tipo</label><select id="f-trab-tipo" onchange="onTipoTrabajadorChange()"><option value="mensual" ${!esPorDia(existing)?'selected':''}>Mensual (en blanco)</option><option value="dia" ${esPorDia(existing)?'selected':''}>Por día (en negro)</option></select></div>
       <div class="field" id="wrap-trab-sueldo"><label>Sueldo mensual</label><input id="f-trab-sueldo" class="cell-input mono-in" type="number" step="0.01" min="0" value="${existing?(existing.sueldoMensual||0):0}"></div>
       <div class="field hidden" id="wrap-trab-dia"><label>Valor por día trabajado</label><input id="f-trab-dia" class="cell-input mono-in" type="number" step="0.01" min="0" value="${existing?(existing.valorDia||0):0}"></div>
+      <div class="field hidden" id="wrap-trab-frec"><label>Se le paga</label><select id="f-trab-frec"><option value="quincenal" ${!esPagoSemanal(existing)?'selected':''}>Por quincena</option><option value="semanal" ${esPagoSemanal(existing)?'selected':''}>Por semana</option></select></div>
     </div>
     <div class="section-title" style="margin:14px 0 6px;"><h2 style="font-size:13px;">Valores propios de esta persona (opcional)</h2></div>
     <div class="modal-sub" style="margin-bottom:8px;">Dejalos vacíos para usar los valores generales (Jornales → ⚙ Valores de jornales). Se muestra el general de referencia.</div>
@@ -3360,6 +3441,7 @@ function onTipoTrabajadorChange(){
   const porDia = document.getElementById('f-trab-tipo').value==='dia';
   document.getElementById('wrap-trab-sueldo').classList.toggle('hidden', porDia);
   document.getElementById('wrap-trab-dia').classList.toggle('hidden', !porDia);
+  document.getElementById('wrap-trab-frec').classList.toggle('hidden', !porDia);
   document.querySelectorAll('#modal-content .solo-mensual').forEach(el=>el.classList.toggle('hidden', porDia));
 }
 const CAMPOS_VALORES_JORNALES = [
@@ -3369,7 +3451,7 @@ const CAMPOS_VALORES_JORNALES = [
   {clave:'presentismo', label:'Presentismo ($ por mes)', soloMensual:true},
   {clave:'faltasPermitidas', label:'Faltas permitidas en el mes para cobrar presentismo'},
 ];
-const sueldoTrabajadorTxt = (t)=> esPorDia(t) ? `Por día ${fmt(t.valorDia||0)}` : `Sueldo mensual ${fmt(t.sueldoMensual||0)}`;
+const sueldoTrabajadorTxt = (t)=> esPorDia(t) ? `Por día ${fmt(t.valorDia||0)}${esPagoSemanal(t)?' · se paga por semana':''}` : `Sueldo mensual ${fmt(t.sueldoMensual||0)}`;
 // Valores generales de jornales — los edita el negocio, no hace falta
 // cambiar el código. Cada trabajador puede tener los suyos (openModalTrabajador).
 function openModalValoresJornales(){
@@ -3432,6 +3514,7 @@ function submitTrabajador(id){
     const el = document.getElementById('f-trab-val-'+c.clave);
     if(el && el.value!=='' && !(c.soloMensual && tipo==='dia')) valores[c.clave] = r2(Math.max(0, +el.value||0));
   });
+  if(tipo==='dia' && document.getElementById('f-trab-frec').value==='semanal') valores.pagoSemanal = 1;
   const datos = {nombre, puesto, tipo, sueldoMensual, valorDia, valores};
   if(id){ Object.assign(getTrabajador(id), datos); marcarEditado('trabajadores', id); }
   else { state.trabajadores.push({id:newId('t'), ...datos}); }
