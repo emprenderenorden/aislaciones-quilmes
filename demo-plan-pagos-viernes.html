@@ -100,7 +100,7 @@
       <span class="tab">Ingresos a FIMA</span><span class="tab">Proveedores</span>
     </div>
 
-    <div class="callout">Entran los pagos pendientes o programados con fecha en <b>la semana de ese viernes</b> (de sábado a viernes) y los <b>vencidos sin pagar</b> de antes. Las <b>órdenes de compra autorizadas</b> todavía no tienen fecha de pago: se tildan las que se pagan este viernes.</div>
+    <div class="callout">Entran <b>solo los pagos con fecha de ese viernes</b> (pendientes o programados). Lo que no tiene fecha, o tiene otra fecha, no aparece. Las órdenes de compra ya compradas entran si su pago tiene esa fecha. Las <b>autorizadas sin comprar</b> no tienen fecha: no entran salvo que se las tilde a mano abajo.</div>
 
     <div class="card">
       <h3>1. Viernes</h3>
@@ -122,9 +122,9 @@
     </div>
 
     <div class="card">
-      <h3>3. Órdenes de compra a pagar este viernes</h3>
+      <h3>3. Órdenes de compra sin comprar (opcional)</h3>
       <div style="overflow-x:auto"><table class="oc-sel"><thead><tr><th></th><th>OC</th><th>Proveedor</th><th>Obra</th><th>Estado</th><th style="text-align:right">Monto</th><th>Sale de</th></tr></thead><tbody id="oc-sel"></tbody></table></div>
-      <div class="hint">Las OC ya marcadas como compradas no aparecen acá: generaron su pago y entran solas por su fecha (con el número de OC al lado).</div>
+      <div class="hint">Por defecto no se tilda ninguna. Las OC ya compradas no aparecen acá: generaron su pago y entran solas si su fecha es este viernes (con el número de OC al lado).</div>
     </div>
 
     <div class="row" style="margin-bottom:14px">
@@ -161,10 +161,10 @@ const PAGOS = [
   {f:'2026-12-02', tipo:'fijo', prov:'Inmobiliaria Sur', conc:'Alquiler galpón — Diciembre', cta:'banco', monto:950000},
   {f:'2026-12-04', tipo:'fijo', prov:'Edenor', conc:'Luz galpón', cta:'banco', monto:184300.55},
   {f:'2026-12-04', tipo:'obra', prov:'Corralón Quilmes', conc:'Perfiles galvanizados', obra:'X-953', fac:'0001-00004521', oc:'OC-0158', cta:'banco', monto:642500},
-  {f:'2026-12-03', tipo:'obra', prov:'Corralón Quilmes', conc:'Tornillería y fijaciones', obra:'X-790', fac:'0001-00004530', cta:'banco', monto:118900},
+  {f:'2026-12-04', tipo:'obra', prov:'Corralón Quilmes', conc:'Tornillería y fijaciones', obra:'X-790', fac:'0001-00004530', cta:'banco', monto:118900},
   {f:'2026-12-04', tipo:'obra', prov:'YPF Bernal', conc:'Combustible camioneta', obra:'X-953', cta:'fima-obras', monto:95000},
   {f:'2026-12-04', tipo:'fijo', prov:'Personal — jornales', conc:'Jornales 2ª quincena Noviembre', cta:'efectivo', monto:1780000},
-  {f:'2026-12-03', tipo:'variable', prov:'Ferretería El Tornillo', conc:'Amoladora + discos', cta:'efectivo', monto:168000},
+  {f:'2026-12-04', tipo:'variable', prov:'Ferretería El Tornillo', conc:'Amoladora + discos', cta:'efectivo', monto:168000},
   {f:'2026-12-09', tipo:'obra', prov:'Isover Argentina', conc:'Membrana aluminizada', obra:'X-1002', fac:'0003-00012990', cta:'banco', monto:2310000},
   {f:'2026-12-11', tipo:'fijo', prov:'Estudio Contable R&A', conc:'Honorarios Diciembre', cta:'banco', monto:420000},
   {f:'2026-12-10', tipo:'obra', prov:'Transportes Ruta 2', conc:'Flete a obra', obra:'X-1002', cta:'fima-obras', monto:260000},
@@ -176,8 +176,8 @@ const PAGOS = [
 ];
 // Órdenes de compra todavía sin comprar
 const OCS = [
-  {num:'OC-0161', prov:'Corralón Quilmes', conc:'Montantes y soleras', obra:'X-1002', estado:'autorizada', monto:1384250.5, cta:'banco', sel:true},
-  {num:'OC-0163', prov:'Isover Argentina', conc:'Lana de roca 75mm', obra:'X-953', estado:'autorizada', monto:987600, cta:'banco', sel:true},
+  {num:'OC-0161', prov:'Corralón Quilmes', conc:'Montantes y soleras', obra:'X-1002', estado:'autorizada', monto:1384250.5, cta:'banco', sel:false},
+  {num:'OC-0163', prov:'Isover Argentina', conc:'Lana de roca 75mm', obra:'X-953', estado:'autorizada', monto:987600, cta:'banco', sel:false},
   {num:'OC-0165', prov:'Pinturerías Rex', conc:'Pintura epoxi', obra:'X-790', estado:'pendiente', monto:243000, cta:'banco', sel:false},
 ];
 const TIPOS = [['fijo','Costos fijos'],['obra','Pagos de obra'],['variable','Gastos variables'],['stock','Compras de stock']];
@@ -231,14 +231,14 @@ function tablaGrupo(lista){
 
 function render(){
   const v = selV.value, desde = addDays(v,-6);
-  const pagos = PAGOS.filter(p=>p.f<=v && (p.f>=desde || p.vencido));
+  const pagos = PAGOS.filter(p=>p.f===v);
   const ocs = OCS.filter(o=>o.sel).map(o=>({...o, tipo:'obra', oc:o.num, esOc:true, f:null}));
   const todos = [...pagos, ...ocs];
   const salidas={}; todos.forEach(p=>salidas[p.cta]=(salidas[p.cta]||0)+p.monto);
   const total = todos.reduce((a,p)=>a+p.monto,0);
 
   let h = `<div class="h-head"><div class="emp">Aislaciones Quilmes<small>Pagos del viernes — uso interno</small></div>
-    <div class="tit"><b>Pagos del ${fLarga(v)}</b><span>Incluye lo agendado del ${fmtF(desde)} al ${fmtF(v)} y lo vencido sin pagar</span></div></div>`;
+    <div class="tit"><b>Pagos del ${fLarga(v)}</b><span>Pagos con fecha ${fmtF(v)}</span></div></div>`;
 
   // Saldos al iniciar
   h += `<div class="sec-t"><span>Saldos al iniciar el día</span></div><table class="t"><colgroup><col style="width:70%"><col></colgroup><tbody>`;
@@ -272,7 +272,7 @@ function render(){
   });
   h += `<tr class="tot"><td>Total</td><td class="num">${faltaIni?LINEA:fmt(tIni)}</td><td class="num">− ${fmt(tSal)}</td><td class="num">${faltaFin?LINEA:fmt(tFin)}</td></tr></tbody></table>`;
 
-  h += `<div class="nota">Los saldos al iniciar se cargan a mano el mismo viernes; las líneas vacías son para completar a mano. Las OC sin comprar se incluyen con su monto estimado.</div>`;
+  h += `<div class="nota">Los saldos al iniciar se cargan a mano el mismo viernes; las líneas vacías son para completar a mano. Solo figuran los pagos con fecha de este viernes.</div>`;
   h += `<div class="firmas"><div>Preparó</div><div>Tesorería</div><div>Aprobó</div></div>`;
   document.getElementById('hoja').innerHTML = h;
 }
