@@ -1792,3 +1792,39 @@ principio de `backend-AppsScript.gs`).
   (`ganACuenta`), con una nota que explica que no son una pérdida y se
   descuentan en Resultados. El cálculo y el reparto no cambian. Probado en
   `iva-tests.js`.
+- **Nuevo (18/12): Pagos del viernes.** Los pagos se hacen los viernes y
+  el cliente imprime una hoja para ese día. Pestaña nueva en Pagos
+  ("Pagos del viernes", `pagosFilter:'viernes'`), aprobada sobre una demo
+  (`demo-plan-pagos-viernes.html`, después borrada):
+  - Fecha (por defecto el viernes de esta semana, o hoy si es viernes).
+  - **Saldos al iniciar el día**, por cuenta: Banco (transferencias y
+    eCheq), Efectivo, FIMA Costos Fijos / Jornales / Obras (+ cualquier
+    otra cuenta que use un pago ese día) y dos **cuentas libres** con
+    nombre opcional. Se cargan a mano y **no se guardan** (viven en
+    `pvState`, en memoria de la pestaña). Un saldo vacío sale en el PDF
+    como una línea para completar a mano.
+  - **Pagos del día** (`pagosDelViernes`): solo los que tienen fecha de
+    ese día — un pago realizado o programado con esa fecha
+    (`pagosRealizados[].fecha`), o el saldo de un gasto pendiente/parcial
+    cuyo `fechaPago` es ese día. Nada sin fecha, de otro día ni vencido.
+    Se arma siempre en el momento desde `state.pagos`, así que si se edita
+    un pago y se le pone esa fecha, aparece al volver a abrir. Divididos
+    en Costos fijos / Pagos de obra / Gastos variables / Compras de stock
+    y agrupados por proveedor (o uno por línea), con obra, factura/OC,
+    estado y cuenta de la que sale (`pvCuentaDe`: Efectivo → Efectivo,
+    FIMA → su fondo, "A definir" → "Medio a definir", el resto → Banco).
+  - **OC sin comprar** (pendientes/autorizadas): no tienen fecha, así que
+    no entran solas; se pueden tildar a mano (destildadas por defecto,
+    con la cuenta de la que sale). Las compradas entran por la fecha de
+    su pago.
+  - **Saldos al final del día** por cuenta (inicio − pagos del día) y
+    **PDF** (`imprimirPagosViernes`) de ese único día con firmas
+    Preparó / Tesorería / Aprobó.
+  - Sin backend ni cambios al guardado.
+  - Probado (`tests/sincronizacion/viernes-tests.js`): entran el
+    pendiente, el programado y el de FIMA con esa fecha y no el sin
+    fecha, el de otro día, el vencido ni la OC sin tildar; agrupado por
+    proveedor; saldos y líneas en blanco; lo tipeado no se pierde al
+    refrescarse la pantalla; un gasto editado con esa fecha aparece (y
+    sigue al recargar en otra pestaña); OC tildada; cuenta libre; PDF;
+    los saldos no llegan a la planilla; a 390px sin desborde.

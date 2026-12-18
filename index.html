@@ -361,6 +361,35 @@
     .cat-grid{grid-template-columns:1fr;}
     table{font-size:12px;}
   }
+
+  /* Pagos del viernes */
+  .pv-row{display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end;}
+  .pv-row .field{min-width:180px;}
+  .pv-saldos{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:10px;}
+  .pv-saldo{border:1px solid var(--line);border-radius:10px;padding:10px;}
+  .pv-saldo.libre{border-style:dashed;}
+  .pv-saldo label{display:block;font-size:12px;color:var(--muted);margin-bottom:4px;}
+  .pv-saldo input,table.pv-oc select{width:100%;font:inherit;font-size:14px;padding:7px 9px;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--ink);}
+  table.pv-oc select{width:auto;font-size:13px;padding:5px 8px;}
+  table.pv-oc{width:100%;border-collapse:collapse;font-size:13px;}
+  table.pv-oc th,table.pv-oc td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:left;}
+  table.pv-oc th{font-size:11px;color:var(--muted);text-transform:uppercase;}
+  table.pv-oc .num{text-align:right;}
+  .pv-hoja-wrap{overflow-x:auto;}
+  .pv-hoja{background:#fff;border:1px solid var(--line);border-radius:6px;padding:22px 24px;min-width:640px;}
+  .pv-head{border-bottom:2px solid var(--teal);padding-bottom:8px;margin-bottom:6px;font-family:'Montserrat',sans-serif;font-size:16px;}
+  .pv-sec{display:flex;justify-content:space-between;font-family:'Montserrat',sans-serif;font-weight:700;font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--teal-deep);margin:16px 0 4px;}
+  .pv-grupo{display:flex;justify-content:space-between;font-family:'Montserrat',sans-serif;font-weight:600;font-size:12.5px;margin:12px 0 2px;}
+  table.pv-t{width:100%;border-collapse:collapse;table-layout:fixed;font-size:12.5px;}
+  table.pv-t th{text-align:left;font-size:10.5px;color:var(--muted);text-transform:uppercase;font-weight:600;border-bottom:1px solid var(--line);padding:5px 6px;}
+  table.pv-t th.num,table.pv-t td.num{text-align:right;white-space:nowrap;}
+  table.pv-t td{padding:5px 6px;border-bottom:1px solid #eef2f1;vertical-align:top;overflow-wrap:anywhere;}
+  .pv-conc{color:#39403f;} .pv-cant{color:var(--muted);}
+  tr.pv-prov td{background:#fafbfb;} tr.pv-item td:first-child{padding-left:20px;}
+  tr.pv-tot td{font-weight:700;border-top:2px solid var(--ink);}
+  .pv-total{display:flex;justify-content:space-between;font-family:'Montserrat',sans-serif;font-weight:700;border-top:2px solid var(--ink);margin-top:8px;padding-top:6px;}
+  .pv-linea{display:inline-block;min-width:110px;border-bottom:1px solid var(--muted-2);height:13px;} .pv-linea.larga{min-width:190px;}
+  .pv-neg{color:var(--bad);} .pv-nota{font-size:11px;color:var(--muted);font-style:italic;margin-top:8px;} .pv-vacio{color:var(--muted);font-size:13px;}
 </style>
 </head>
 <body>
@@ -671,6 +700,7 @@
       <div class="filter-tab" data-filter="fijo" onclick="setPagosFilter('fijo')">Costos fijos</div>
       <div class="filter-tab" data-filter="variable" onclick="setPagosFilter('variable')">Gastos variables</div>
       <div class="filter-tab" data-filter="stock" onclick="setPagosFilter('stock')">Compras de stock</div>
+      <div class="filter-tab" data-filter="viernes" onclick="setPagosFilter('viernes')">Pagos del viernes</div>
       <div class="filter-tab" data-filter="fima" onclick="setPagosFilter('fima')">Ingresos a FIMA</div>
       <div class="filter-tab" data-filter="proveedores" onclick="setPagosFilter('proveedores')">Proveedores</div>
     </div>
@@ -681,6 +711,27 @@
       <tbody id="pagos-body"></tbody>
     </table></div>
     <div class="hidden" id="pagos-costos-fijos"></div>
+    <div class="hidden" id="pagos-viernes">
+      <div class="card" style="margin-bottom:14px;">
+        <div class="pv-row">
+          <div class="field"><label>Fecha</label><input type="date" id="pv-fecha" onchange="pvSetFecha(this.value)"></div>
+          <div class="field"><label>Proveedores repetidos</label><select id="pv-agrupar" onchange="pvState.agrupar=this.value;renderPagosViernes()"><option value="junto">Todo junto por proveedor</option><option value="linea">Uno por línea</option></select></div>
+          <button class="btn btn-primary" onclick="imprimirPagosViernes()">⬇ Descargar PDF</button>
+        </div>
+        <div class="sub" style="margin-top:8px;font-size:12px;">Entran solo los pagos con fecha de este día (pendientes, programados o ya pagados ese día). Si se edita un pago y se le pone esta fecha, aparece acá.</div>
+      </div>
+      <div class="card" style="margin-bottom:14px;">
+        <h3 style="margin:0 0 4px;font-size:15px;">Saldos al iniciar el día</h3>
+        <div class="sub" style="font-size:12px;margin-bottom:10px;">No se guardan: se cargan antes de imprimir. Si un saldo queda vacío, en el PDF sale una línea para completarlo a mano. Las cuentas libres se pueden nombrar o dejar en blanco.</div>
+        <div class="pv-saldos" id="pv-saldos"></div>
+      </div>
+      <div class="card" style="margin-bottom:14px;" id="pv-ocs-card">
+        <h3 style="margin:0 0 4px;font-size:15px;">Órdenes de compra sin comprar (opcional)</h3>
+        <div class="sub" style="font-size:12px;margin-bottom:8px;">No tienen fecha de pago, así que no entran solas. Tildá solo si alguna se paga este día. Las OC ya compradas entran si su pago tiene esta fecha.</div>
+        <div style="overflow-x:auto;"><table class="pv-oc"><thead><tr><th></th><th>OC</th><th>Proveedor</th><th>Obra</th><th>Estado</th><th class="num">Monto</th><th>Sale de</th></tr></thead><tbody id="pv-ocs"></tbody></table></div>
+      </div>
+      <div class="pv-hoja-wrap"><div class="pv-hoja" id="pv-hoja"></div></div>
+    </div>
     <div class="card card-table hidden" id="pagos-table-fima"><table>
       <thead><tr><th>Fecha</th><th>Fondo destino (objetivo)</th><th>Concepto</th><th class="num">Monto</th></tr></thead>
       <tbody id="pagos-fima-body"></tbody>
@@ -4982,6 +5033,11 @@ function pagosFiltrados(){
 function renderPagos(){
   document.getElementById('pagos-table-egresos').classList.toggle('hidden', state.pagosFilter==='fima'||state.pagosFilter==='proveedores'||state.pagosFilter==='fijo');
   document.getElementById('pagos-costos-fijos').classList.toggle('hidden', state.pagosFilter!=='fijo');
+  document.getElementById('pagos-viernes').classList.toggle('hidden', state.pagosFilter!=='viernes');
+  if(state.pagosFilter==='viernes'){
+    ['pagos-table-egresos','pagos-table-fima','pagos-table-proveedores','pagos-table-proveedor-detalle','btn-pdf-pagos','pagos-cat-filter'].forEach(id=>document.getElementById(id).classList.add('hidden'));
+    renderPagosViernes(); return;
+  }
   document.getElementById('pagos-table-fima').classList.toggle('hidden', state.pagosFilter!=='fima');
   document.getElementById('pagos-table-proveedores').classList.toggle('hidden', !(state.pagosFilter==='proveedores' && !state.selectedProveedorId));
   document.getElementById('pagos-table-proveedor-detalle').classList.toggle('hidden', !(state.pagosFilter==='proveedores' && state.selectedProveedorId));
@@ -5424,6 +5480,166 @@ function quitarPagoQuincena(mes, q){
 
 // Exporta exactamente lo que está filtrado en pantalla en ese momento
 // (mismo pagosFiltrados() que usa la tabla) — mismo mecanismo que imprimirOrden.
+/* ---------- Pagos del viernes ----------
+   Hoja para el día de pagos: saldos de cada cuenta al iniciar (se cargan a
+   mano y NO se guardan: viven solo en esta pestaña), los pagos con fecha
+   de ese día agrupados por tipo y proveedor, y el saldo que queda al final.
+   Se arma siempre en el momento desde state.pagos, así que si se edita un
+   pago y se le pone esa fecha, aparece solo. */
+const pvState = { fecha:null, agrupar:'junto', saldos:{}, libres:[{nombre:'',saldo:''},{nombre:'',saldo:''}], ocs:{} };
+function pvViernesPorDefecto(){
+  const d = new Date(today()+'T12:00'); d.setDate(d.getDate() + ((5 - d.getDay() + 7) % 7));
+  return d.toISOString().slice(0,10);
+}
+function pvSetFecha(v){ pvState.fecha = v || pvViernesPorDefecto(); renderPagosViernes(); }
+const PV_CUENTAS_FIJAS = [['banco','Banco (transferencias y eCheq)'],['efectivo','Efectivo'],['fima-costosFijos','FIMA · Costos Fijos'],['fima-jornales','FIMA · Jornales'],['fima-obras','FIMA · Obras']];
+function pvCuentaDe(formaPago, fondo){
+  if(fondo || formaPago==='FIMA') return 'fima-'+(fondo||'otros');
+  if(formaPago==='Efectivo') return 'efectivo';
+  if(!formaPago || formaPago==='A definir') return 'adefinir';
+  return 'banco';
+}
+function pvCuentaLabel(k){
+  const f = PV_CUENTAS_FIJAS.find(c=>c[0]===k); if(f) return f[1];
+  if(k==='adefinir') return 'Medio a definir';
+  if(k.startsWith('fima-')) return 'FIMA · '+(fondoLabel[k.slice(5)]||k.slice(5));
+  if(k.startsWith('libre')) return pvState.libres[+k.slice(5)]?.nombre || '';
+  return k;
+}
+const pvCuentaCorta = (k)=> k==='banco' ? 'Banco' : pvCuentaLabel(k);
+// Pagos del día: cada pago realizado/programado con esa fecha, o el saldo
+// de un gasto pendiente cuya fecha de pago es ese día.
+function pagosDelViernes(fecha){
+  const out = [];
+  state.pagos.forEach(p=>{
+    const prov = getProveedor(p.proveedorId);
+    const base = {pagoId:p.id, tipo:p.tipo, prov:prov?prov.nombre:'Sin proveedor', concepto:p.concepto, obra:p.obraId?(getObra(p.obraId)?.code||''):'', factura:p.numeroFactura||'', oc:p.numeroOC||''};
+    const delDia = (p.pagosRealizados||[]).filter(x=>x.fecha===fecha);
+    if(delDia.length){
+      delDia.forEach(x=>out.push({...base, monto:+x.monto||0, cuenta:pvCuentaDe(x.formaPago||p.formaPago, x.fondo), estado: x.aplicado===false?'Programado':'Pagado'}));
+    } else if(p.fechaPago===fecha && pagoSaldo(p)>0){
+      out.push({...base, monto:pagoSaldo(p), cuenta:pvCuentaDe(p.formaPago, p.origenFondo), estado: pagoEstado(p)==='parcial'?'Parcial (saldo)':'Pendiente'});
+    }
+  });
+  (state.ordenesCompra||[]).forEach(o=>{
+    const sel = pvState.ocs[o.id]; if(!sel || !sel.on) return;
+    if(!['pendiente','autorizada'].includes(o.estado)) return;
+    const prov = getProveedor(o.proveedorId);
+    const obras = (o.tipo==='obra' ? ocObraIds(o) : []).map(id=>getObra(id)?.code).filter(Boolean).join(', ');
+    out.push({tipo: o.tipo==='obra'?'obra':(o.tipo||'obra'), prov:prov?prov.nombre:'Sin proveedor', concepto:(o.items||[]).map(i=>i.producto||i.descripcion).filter(Boolean).slice(0,3).join(', ') || 'Orden de compra', obra:obras, factura:'', oc:'OC '+o.numero, monto:+o.monto||0, cuenta:sel.cuenta||'banco', estado:'OC sin comprar'});
+  });
+  return out;
+}
+const PV_TIPOS = [['fijo','Costos fijos'],['obra','Pagos de obra'],['variable','Gastos variables'],['stock','Compras de stock']];
+function pvCuentasDelDia(pagos){
+  const ks = PV_CUENTAS_FIJAS.map(c=>c[0]);
+  pagos.forEach(p=>{ if(!ks.includes(p.cuenta)) ks.push(p.cuenta); });
+  return [...ks, 'libre0', 'libre1'];
+}
+function pvSaldoIni(k){
+  const v = k.startsWith('libre') ? pvState.libres[+k.slice(5)].saldo : pvState.saldos[k];
+  return (v===''||v==null||isNaN(+v)) ? null : +v;
+}
+// Hoja (la misma en pantalla y en el PDF). `pdf` cambia solo detalles de estilo.
+function pvHojaHtml(){
+  const fecha = pvState.fecha;
+  const pagos = pagosDelViernes(fecha);
+  const cuentas = pvCuentasDelDia(pagos);
+  const salidas = {}; pagos.forEach(p=>salidas[p.cuenta]=(salidas[p.cuenta]||0)+p.monto);
+  const total = pagos.reduce((a,p)=>a+p.monto,0);
+  const linea = '<span class="pv-linea"></span>';
+  const nombre = (k)=> pvCuentaLabel(k) || '<span class="pv-linea larga"></span>';
+  const doc = (p)=> [p.factura, p.oc].filter(Boolean).join(' · ') || '—';
+  const fila = (p, conProv)=> `<tr${conProv?' class="pv-prov"':' class="pv-item"'}><td>${conProv?`<b>${p.prov}</b><div class="pv-conc">${p.concepto}</div>`:p.concepto}</td><td>${p.obra||'—'}</td><td>${doc(p)}</td><td>${p.estado}</td><td>${pvCuentaCorta(p.cuenta)}</td><td class="num">${fmt(p.monto)}</td></tr>`;
+  const tabla = (lista)=>{
+    let h = `<table class="pv-t"><colgroup><col style="width:32%"><col style="width:9%"><col style="width:17%"><col style="width:12%"><col style="width:13%"><col style="width:17%"></colgroup><thead><tr><th>Proveedor / concepto</th><th>Obra</th><th>Factura / OC</th><th>Estado</th><th>Sale de</th><th class="num">Monto</th></tr></thead><tbody>`;
+    if(pvState.agrupar==='junto'){
+      const grupos = {}; lista.forEach(p=>(grupos[p.prov]=grupos[p.prov]||[]).push(p));
+      Object.keys(grupos).sort((a,b)=>a.localeCompare(b,'es')).forEach(pr=>{
+        const ps = grupos[pr];
+        if(ps.length===1){ h += fila(ps[0], true); return; }
+        h += `<tr class="pv-prov"><td><b>${pr}</b> <span class="pv-cant">(${ps.length} pagos)</span></td><td></td><td></td><td></td><td></td><td class="num"><b>${fmt(ps.reduce((a,p)=>a+p.monto,0))}</b></td></tr>`;
+        ps.forEach(p=>h += fila(p, false));
+      });
+    } else {
+      lista.slice().sort((a,b)=>a.prov.localeCompare(b.prov,'es')).forEach(p=>h += fila(p, true));
+    }
+    return h + '</tbody></table>';
+  };
+  let h = `<div class="pv-sec"><span>Saldos al iniciar el día</span></div><table class="pv-t"><colgroup><col style="width:70%"><col></colgroup><tbody>`;
+  let tIni = 0, falta = false;
+  cuentas.forEach(k=>{ const v = pvSaldoIni(k); if(v==null) falta = true; else tIni += v; h += `<tr><td>${nombre(k)}</td><td class="num">${v==null?linea:fmt(v)}</td></tr>`; });
+  h += `<tr class="pv-tot"><td>Total disponible</td><td class="num">${falta?linea:fmt(tIni)}</td></tr></tbody></table>`;
+  h += `<div class="pv-sec"><span>Pagos del día</span><span>${pagos.length} pago${pagos.length===1?'':'s'} · ${fmt(total)}</span></div>`;
+  if(!pagos.length) h += `<div class="pv-vacio">No hay pagos con fecha ${fmtFecha(fecha)}.</div>`;
+  PV_TIPOS.forEach(([t,l])=>{
+    const g = pagos.filter(p=>p.tipo===t); if(!g.length) return;
+    h += `<div class="pv-grupo"><span>${l}</span><span>${fmt(g.reduce((a,p)=>a+p.monto,0))}</span></div>` + tabla(g);
+  });
+  h += `<div class="pv-total"><span>Total a pagar</span><span>${fmt(total)}</span></div>`;
+  h += `<div class="pv-sec" style="margin-top:20px;"><span>Saldos al final del día</span></div><table class="pv-t"><colgroup><col style="width:34%"><col><col><col></colgroup><thead><tr><th>Cuenta</th><th class="num">Al iniciar</th><th class="num">Pagos del día</th><th class="num">Al final del día</th></tr></thead><tbody>`;
+  let tFin = 0, faltaFin = false;
+  cuentas.forEach(k=>{
+    const v = pvSaldoIni(k), sal = salidas[k]||0, fin = v==null ? null : v - sal;
+    if(fin==null) faltaFin = true; else tFin += fin;
+    h += `<tr><td>${nombre(k)}</td><td class="num">${v==null?linea:fmt(v)}</td><td class="num">${sal?'− '+fmt(sal):(k.startsWith('libre')?linea:'—')}</td><td class="num${fin!=null&&fin<-MEDIO_CENTAVO?' pv-neg':''}"><b>${fin==null?linea:fmt(fin)}</b></td></tr>`;
+  });
+  h += `<tr class="pv-tot"><td>Total</td><td class="num">${falta?linea:fmt(tIni)}</td><td class="num">− ${fmt(total)}</td><td class="num">${faltaFin?linea:fmt(tFin)}</td></tr></tbody></table>`;
+  h += `<div class="pv-nota">Los saldos al iniciar se cargan a mano el mismo día; las líneas vacías son para completar a mano. Solo figuran los pagos con fecha ${fmtFecha(fecha)}.</div>`;
+  return h;
+}
+function renderPagosViernes(){
+  if(!pvState.fecha) pvState.fecha = pvViernesPorDefecto();
+  const fEl = document.getElementById('pv-fecha'); if(document.activeElement!==fEl) fEl.value = pvState.fecha;
+  document.getElementById('pv-agrupar').value = pvState.agrupar;
+  // Los campos de saldo se dibujan solo si cambian las cuentas, para no
+  // perder lo que se está tipeando cuando la pantalla se refresca sola.
+  const cuentas = pvCuentasDelDia(pagosDelViernes(pvState.fecha)).filter(k=>!k.startsWith('libre'));
+  const box = document.getElementById('pv-saldos');
+  const firma = cuentas.join('|');
+  if(box.dataset.cuentas!==firma){
+    box.dataset.cuentas = firma;
+    box.innerHTML = cuentas.map(k=>`<div class="pv-saldo"><label>${pvCuentaLabel(k)}</label><input class="mono-in" type="number" step="0.01" placeholder="Vacío = a mano" value="${pvState.saldos[k]??''}" oninput="pvState.saldos['${k}']=this.value;pvRefrescarHoja()"></div>`).join('') +
+      pvState.libres.map((l,i)=>`<div class="pv-saldo libre"><label>Cuenta libre</label><input placeholder="Nombre (opcional)" value="${escAttr(l.nombre)}" oninput="pvState.libres[${i}].nombre=this.value;pvRefrescarHoja()" style="margin-bottom:6px;"><input class="mono-in" type="number" step="0.01" placeholder="Saldo (opcional)" value="${l.saldo}" oninput="pvState.libres[${i}].saldo=this.value;pvRefrescarHoja()"></div>`).join('');
+  }
+  const ocs = (state.ordenesCompra||[]).filter(o=>['pendiente','autorizada'].includes(o.estado));
+  document.getElementById('pv-ocs-card').classList.toggle('hidden', !ocs.length);
+  const opts = (sel)=> PV_CUENTAS_FIJAS.map(([k,l])=>`<option value="${k}" ${k===sel?'selected':''}>${k==='banco'?'Banco':l}</option>`).join('');
+  document.getElementById('pv-ocs').innerHTML = ocs.map(o=>{
+    const sel = pvState.ocs[o.id] || {on:false, cuenta:'banco'};
+    const prov = getProveedor(o.proveedorId);
+    const obras = (o.tipo==='obra' ? ocObraIds(o) : []).map(id=>getObra(id)?.code).filter(Boolean).join(', ');
+    return `<tr><td><input type="checkbox" ${sel.on?'checked':''} onchange="pvToggleOc('${o.id}',this.checked)"></td><td class="mono">${o.numero}</td><td>${prov?prov.nombre:'—'}</td><td>${obras||'—'}</td><td>${o.estado==='autorizada'?'Autorizada':'Pendiente de autorizar'}</td><td class="num">${fmt(o.monto)}</td><td><select onchange="pvCuentaOc('${o.id}',this.value)">${opts(sel.cuenta)}</select></td></tr>`;
+  }).join('');
+  pvRefrescarHoja();
+}
+function pvToggleOc(id, on){ pvState.ocs[id] = {...(pvState.ocs[id]||{cuenta:'banco'}), on}; renderPagosViernes(); }
+function pvCuentaOc(id, cuenta){ pvState.ocs[id] = {...(pvState.ocs[id]||{on:false}), cuenta}; renderPagosViernes(); }
+function pvRefrescarHoja(){
+  document.getElementById('pv-hoja').innerHTML = `<div class="pv-head"><b>Pagos del ${fechaLargaTxt(pvState.fecha)}</b></div>` + pvHojaHtml();
+}
+function fechaLargaTxt(iso){
+  const d = new Date(iso+'T12:00');
+  const dias = ['domingo','lunes','martes','miércoles','jueves','viernes','sábado'];
+  const meses = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
+  return `${dias[d.getDay()]} ${d.getDate()} de ${meses[d.getMonth()]} de ${d.getFullYear()}`;
+}
+function imprimirPagosViernes(){
+  const header = printHeaderHtml('PAGOS DEL DÍA', 'Pagos del '+fechaLargaTxt(pvState.fecha), ['Uso interno — tesorería']);
+  const css = `<style>
+    .pv-sec{display:flex;justify-content:space-between;font-weight:700;font-size:11.5px;text-transform:uppercase;letter-spacing:.04em;margin:16px 0 4px;}
+    .pv-grupo{display:flex;justify-content:space-between;font-weight:700;font-size:12px;margin:12px 0 0;}
+    table.pv-t{table-layout:fixed;margin:4px 0;} table.pv-t td,table.pv-t th{padding:5px 7px;font-size:11.5px;overflow-wrap:anywhere;}
+    .pv-conc{font-weight:400;color:#39403f;} .pv-cant{font-weight:400;color:#6B7573;}
+    tr.pv-prov td{background:#FAFBFB;} tr.pv-item td:first-child{padding-left:20px;}
+    tr.pv-tot td{font-weight:700;border-top:2px solid #14181C;}
+    .pv-total{display:flex;justify-content:space-between;font-weight:700;font-size:13.5px;border-top:2px solid #14181C;margin-top:8px;padding-top:6px;}
+    .pv-linea{display:inline-block;min-width:110px;border-bottom:1px solid #9AA3A1;height:13px;} .pv-linea.larga{min-width:190px;}
+    .pv-neg{color:#C0463D;} .pv-nota{font-size:10.5px;color:#6B7573;font-style:italic;margin-top:8px;} .pv-vacio{color:#6B7573;font-size:12px;}
+  </style>`;
+  abrirVentanaImpresion('Pagos del '+pvState.fecha, `${css}${header}${pvHojaHtml()}
+    <div class="firmas"><div class="firma"><div class="linea">Preparó</div></div><div class="firma"><div class="linea">Tesorería</div></div><div class="firma"><div class="linea">Aprobó</div></div></div>`);
+}
 function imprimirPagos(){
   const rows = pagosFiltrados();
   const filtroTxt = state.pagosFilter==='todos' ? 'Todos los pagos' : {obra:'Gastos de obra', variable:'Gastos variables', fijo:'Costos fijos', stock:'Compras de stock'}[state.pagosFilter];
