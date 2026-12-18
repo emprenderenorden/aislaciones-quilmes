@@ -1,0 +1,284 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Demo — Plan de pagos de los viernes</title>
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --ink:#14181C; --paper:#F1F4F3; --surface:#FFFFFF; --line:#DCE3E1;
+    --teal:#7B1E2B; --teal-deep:#4A1019; --teal-soft:#F5E6E8;
+    --good:#2F8F5B; --good-soft:#E4F3EA; --warn:#B9820F; --warn-soft:#FBF0DA;
+    --bad:#C0463D; --bad-soft:#FBE7E5; --muted:#6B7573; --muted-2:#9AA3A1;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--paper);color:var(--ink);font:14px/1.45 Inter,system-ui,sans-serif}
+  .demo-banner{background:var(--warn-soft);color:#6b4b08;padding:10px 16px;font-size:13px;border-bottom:1px solid #eed9a8}
+  .wrap{max-width:1100px;margin:0 auto;padding:20px 16px 60px}
+  h1{font:700 22px Montserrat,sans-serif;margin:6px 0 2px}
+  .sub{color:var(--muted);font-size:13px;margin-bottom:16px}
+  .tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:16px}
+  .tab{padding:7px 12px;border-radius:999px;border:1px solid var(--line);background:#fff;font-size:12.5px;color:var(--muted)}
+  .tab.on{background:var(--teal);border-color:var(--teal);color:#fff;font-weight:600}
+  .card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:16px}
+  .card h3{font:600 15px Montserrat,sans-serif;margin:0 0 10px}
+  .row{display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end}
+  .field{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted)}
+  select,input{font:inherit;font-size:14px;padding:7px 9px;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--ink)}
+  input.num-in{width:150px;text-align:right;font-variant-numeric:tabular-nums}
+  .btn{font:600 13px Montserrat,sans-serif;padding:9px 14px;border-radius:9px;border:1px solid var(--teal);background:var(--teal);color:#fff;cursor:pointer}
+  .btn.ghost{background:#fff;color:var(--teal)}
+  .saldos-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:10px}
+  .saldo-box{border:1px solid var(--line);border-radius:10px;padding:10px}
+  .saldo-box label{display:block;font-size:12px;color:var(--muted);margin-bottom:4px}
+  .saldo-box input{width:100%}
+  .hint{font-size:12px;color:var(--muted);margin-top:8px}
+  .seg{display:inline-flex;border:1px solid var(--line);border-radius:9px;overflow:hidden}
+  .seg button{border:0;background:#fff;padding:7px 11px;font:inherit;font-size:12.5px;color:var(--muted);cursor:pointer}
+  .seg button.on{background:var(--teal-soft);color:var(--teal-deep);font-weight:600}
+  .callout{border-left:3px solid var(--teal);background:var(--teal-soft);padding:10px 12px;border-radius:0 8px 8px 0;font-size:13px;margin:0 0 16px}
+  .callout b{color:var(--teal-deep)}
+
+  /* ====== Hoja (se ve igual en pantalla y en el PDF) ====== */
+  .hoja{background:#fff;border:1px solid var(--line);border-radius:4px;padding:28px 30px;box-shadow:0 2px 10px rgba(0,0,0,.05)}
+  .h-head{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:2px solid var(--teal);padding-bottom:10px;margin-bottom:14px}
+  .h-head .emp{font:700 16px Montserrat,sans-serif;color:var(--teal-deep)}
+  .h-head .emp small{display:block;font:400 11px Inter,sans-serif;color:var(--muted)}
+  .h-head .tit{text-align:right}
+  .h-head .tit b{font:700 15px Montserrat,sans-serif;display:block}
+  .h-head .tit span{font-size:11.5px;color:var(--muted)}
+  .sec-t{font:700 12px Montserrat,sans-serif;text-transform:uppercase;letter-spacing:.04em;color:var(--teal-deep);margin:16px 0 6px}
+  table.t{width:100%;border-collapse:collapse;font-size:12px}
+  table.t th{text-align:left;font-weight:600;color:var(--muted);font-size:10.5px;text-transform:uppercase;letter-spacing:.03em;border-bottom:1px solid var(--line);padding:5px 6px}
+  table.t td{padding:5px 6px;border-bottom:1px solid #eef2f1;vertical-align:top}
+  table.fija{table-layout:fixed}
+  table.fija td{overflow-wrap:anywhere}
+  .num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+  table.t th.num{text-align:right}
+  .viernes{margin-top:18px;border:1px solid var(--line);border-radius:6px;overflow:hidden;break-inside:auto}
+  .viernes.actual{border-color:var(--teal);box-shadow:0 0 0 1px var(--teal)}
+  .v-head{display:flex;justify-content:space-between;align-items:center;background:var(--teal-soft);padding:8px 10px}
+  .v-head b{font:700 13.5px Montserrat,sans-serif;color:var(--teal-deep)}
+  .v-head span{font-size:12px;color:var(--teal-deep)}
+  .v-body{padding:4px 10px 10px}
+  .grupo-t{font:600 11.5px Montserrat,sans-serif;margin:10px 0 2px;color:var(--ink);display:flex;justify-content:space-between}
+  tr.prov td{font-weight:600;background:#fafbfb}
+  tr.prov td.num{color:var(--ink)}
+  tr.item td:first-child{padding-left:18px;color:#39403f}
+  tr.sub td{font-weight:600;border-top:1px solid var(--line)}
+  tr.tot td{font-weight:700;border-top:2px solid var(--ink);font-size:12.5px}
+  .tag{display:inline-block;font-size:10px;padding:1px 6px;border-radius:999px;background:var(--warn-soft);color:#6b4b08;margin-left:4px;font-weight:600}
+  .tag.prog{background:var(--teal-soft);color:var(--teal-deep)}
+  .neg{color:var(--bad)}
+  .firmas{display:flex;gap:30px;margin-top:34px}
+  .firmas div{flex:1;border-top:1px solid var(--ink);padding-top:4px;font-size:11px;color:var(--muted);text-align:center}
+  .nota{font-size:10.5px;color:var(--muted);font-style:italic;margin-top:10px}
+
+  @media print{
+    body{background:#fff}
+    .no-print{display:none!important}
+    .wrap{max-width:none;padding:0}
+    .hoja{border:0;box-shadow:none;padding:0}
+    .viernes{box-shadow:none!important}
+    @page{size:A4;margin:12mm}
+  }
+  @media (max-width:640px){
+    .hoja{padding:16px 12px}
+    .h-head{flex-direction:column;gap:6px}.h-head .tit{text-align:left}
+    .hoja-scroll{overflow-x:auto}
+    .hoja-scroll .hoja{min-width:620px}
+  }
+</style>
+</head>
+<body>
+<div class="demo-banner no-print">DEMO con datos de ejemplo — no está conectada a la app ni a la planilla. Sirve para ver cómo quedaría y ajustar antes de implementarlo.</div>
+<div class="wrap">
+  <div class="no-print">
+    <h1>Pagos</h1>
+    <div class="sub">Así se vería la pestaña nueva dentro de Pagos.</div>
+    <div class="tabs">
+      <span class="tab">Todos</span><span class="tab">Gastos de obra</span><span class="tab">Costos fijos</span>
+      <span class="tab">Gastos variables</span><span class="tab">Compras de stock</span><span class="tab on">Plan de los viernes</span>
+      <span class="tab">Ingresos a FIMA</span><span class="tab">Proveedores</span>
+    </div>
+
+    <div class="callout">Cada pago pendiente o programado se ubica en el <b>viernes de su semana</b> (si está agendado para el miércoles 9, va al viernes 11). Lo vencido sin pagar va al primer viernes, marcado como <b>vencido</b>. Los pagos sin fecha quedan en una lista aparte al final.</div>
+
+    <div class="card">
+      <h3>1. Mes y viernes</h3>
+      <div class="row">
+        <div class="field">Mes<select id="mes"><option value="2026-12">Diciembre 2026</option></select></div>
+        <div class="field">Viernes de hoy<select id="viernes"></select></div>
+        <div class="field">El PDF incluye
+          <div class="seg" id="seg-alcance">
+            <button data-v="mes" class="on">Todos los viernes del mes</button>
+            <button data-v="uno">Solo este viernes</button>
+          </div>
+        </div>
+        <div class="field">Proveedores repetidos
+          <div class="seg" id="seg-agrupar">
+            <button data-v="junto" class="on">Todo junto por proveedor</button>
+            <button data-v="agenda">Según cómo están agendados</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>2. Saldos iniciales (se cargan a mano)</h3>
+      <div class="saldos-grid" id="saldos"></div>
+      <div class="hint">Se guardan por viernes: el viernes que viene se arranca con los saldos reales del banco y la caja de ese día. Para los viernes siguientes del mes, el saldo inicial es el que quedó proyectado el viernes anterior.</div>
+    </div>
+
+    <div class="row" style="margin-bottom:14px">
+      <button class="btn" onclick="window.print()">⬇ Descargar PDF</button>
+      <span class="hint" style="margin:0">Abre la vista de impresión → "Guardar como PDF" o imprimir directo.</span>
+    </div>
+  </div>
+
+  <div class="hoja-scroll"><div class="hoja" id="hoja"></div></div>
+</div>
+
+<script>
+const fmt = n => (n<0?'−':'')+'$ '+Math.abs(n).toLocaleString('es-AR',{minimumFractionDigits:2,maximumFractionDigits:2});
+const fmtF = s => { if(!/^\d{4}-/.test(s)) return 'Sin fecha'; const [y,m,d]=s.split('-'); return `${d}/${m}`; };
+const DIAS = ['domingo','lunes','martes','miércoles','jueves','viernes','sábado'];
+const MESES = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
+const fLarga = s => { const d=new Date(s+'T12:00'); return `${DIAS[d.getDay()]} ${d.getDate()} de ${MESES[d.getMonth()]}`; };
+
+// Cuentas: cada medio de pago descuenta de una cuenta
+const CUENTAS = [
+  {k:'banco',    l:'Banco (transferencias y eCheq)'},
+  {k:'efectivo', l:'Efectivo'},
+  {k:'fima-costosFijos', l:'FIMA · Costos Fijos'},
+  {k:'fima-jornales',    l:'FIMA · Jornales'},
+  {k:'fima-obras',       l:'FIMA · Obras'},
+];
+const saldoIni = {'banco':18500000,'efectivo':2350000,'fima-costosFijos':1900000,'fima-jornales':3200000,'fima-obras':4100000};
+
+// Pagos de ejemplo (en la app salen de Pagos: pendientes y programados)
+const PAGOS = [
+  {f:'2026-11-27', tipo:'obra', prov:'Isover Argentina', conc:'Lana de vidrio 50mm', obra:'X-790', fac:'0003-00012874', cta:'banco', monto:1850000, est:'vencido'},
+  {f:'2026-12-02', tipo:'fijo', prov:'Inmobiliaria Sur', conc:'Alquiler galpón — Diciembre', cta:'banco', monto:950000, est:'prog'},
+  {f:'2026-12-04', tipo:'fijo', prov:'Edenor', conc:'Luz galpón', cta:'banco', monto:184300.55, est:'prog'},
+  {f:'2026-12-04', tipo:'obra', prov:'Corralón Quilmes', conc:'Perfiles galvanizados', obra:'X-953', fac:'0001-00004521', cta:'banco', monto:642500, est:'prog'},
+  {f:'2026-12-03', tipo:'obra', prov:'Corralón Quilmes', conc:'Tornillería y fijaciones', obra:'X-790', fac:'0001-00004530', cta:'banco', monto:118900, est:'prog'},
+  {f:'2026-12-04', tipo:'obra', prov:'YPF Bernal', conc:'Combustible camioneta', obra:'X-953', cta:'fima-obras', monto:95000, est:'prog'},
+  {f:'2026-12-04', tipo:'fijo', prov:'Personal — jornales', conc:'Jornales 2ª quincena Noviembre', cta:'efectivo', monto:1780000, est:'prog'},
+  {f:'2026-12-09', tipo:'obra', prov:'Isover Argentina', conc:'Membrana aluminizada', obra:'X-1002', fac:'0003-00012990', cta:'banco', monto:2310000, est:'prog'},
+  {f:'2026-12-11', tipo:'obra', prov:'Isover Argentina', conc:'Lana de roca 75mm', obra:'X-953', fac:'0003-00013011', cta:'banco', monto:1475000, est:'prog'},
+  {f:'2026-12-11', tipo:'fijo', prov:'Estudio Contable R&A', conc:'Honorarios Diciembre', cta:'banco', monto:420000, est:'prog'},
+  {f:'2026-12-11', tipo:'variable', prov:'Ferretería El Tornillo', conc:'Amoladora + discos', cta:'efectivo', monto:168000, est:'prog'},
+  {f:'2026-12-10', tipo:'obra', prov:'Transportes Ruta 2', conc:'Flete a obra', obra:'X-1002', cta:'fima-obras', monto:260000, est:'prog'},
+  {f:'2026-12-18', tipo:'fijo', prov:'Personal — jornales', conc:'Jornales 1ª quincena Diciembre', cta:'fima-jornales', monto:2050000, est:'prog'},
+  {f:'2026-12-18', tipo:'fijo', prov:'AFIP', conc:'Pago de IVA (Noviembre)', cta:'banco', monto:1980664.73, est:'prog'},
+  {f:'2026-12-16', tipo:'obra', prov:'Corralón Quilmes', conc:'Placas de yeso', obra:'X-1002', fac:'0001-00004602', cta:'banco', monto:735000, est:'prog'},
+  {f:'2026-12-18', tipo:'obra', prov:'Corralón Quilmes', conc:'Masilla y cintas', obra:'X-953', fac:'0001-00004610', cta:'banco', monto:96400, est:'prog'},
+  {f:'2026-12-23', tipo:'fijo', prov:'Telecentro', conc:'Internet y telefonía', cta:'banco', monto:58900, est:'prog'},
+  {f:'2026-12-24', tipo:'obra', prov:'Isover Argentina', conc:'Lana de vidrio 50mm', obra:'X-1002', fac:'0003-00013120', cta:'banco', monto:1220000, est:'prog'},
+  {f:'2026-12-25', tipo:'variable', prov:'Gráfica Bernal', conc:'Ploteo camioneta', cta:'fima-costosFijos', monto:310000, est:'prog'},
+  {f:null, tipo:'obra', prov:'Andamios del Sur', conc:'Alquiler andamio', obra:'X-1002', cta:'banco', monto:380000, est:'pend'},
+];
+const TIPOS = [['fijo','Costos fijos'],['obra','Pagos de obra'],['variable','Gastos variables'],['stock','Compras de stock']];
+
+function viernesDelMes(ym){
+  const [y,m]=ym.split('-').map(Number); const out=[];
+  for(let d=1; d<=31; d++){ const dt=new Date(y,m-1,d,12); if(dt.getMonth()!==m-1) break; if(dt.getDay()===5) out.push(dt.toISOString().slice(0,10)); }
+  return out;
+}
+// viernes de la semana (sábado→viernes) en que cae una fecha
+function viernesDe(fecha){
+  const d=new Date(fecha+'T12:00'); const add=(5-d.getDay()+7)%7; d.setDate(d.getDate()+add); return d.toISOString().slice(0,10);
+}
+
+let alcance='mes', agrupar='junto';
+const vs = viernesDelMes('2026-12');
+const selV = document.getElementById('viernes');
+selV.innerHTML = vs.map(v=>`<option value="${v}" ${v==='2026-12-04'?'selected':''}>${fLarga(v)}</option>`).join('');
+document.getElementById('saldos').innerHTML = CUENTAS.map(c=>`<div class="saldo-box"><label>${c.l}</label><input class="num-in" type="number" step="0.01" data-k="${c.k}" value="${saldoIni[c.k]}"></div>`).join('');
+document.querySelectorAll('#saldos input').forEach(i=>i.oninput=()=>{ saldoIni[i.dataset.k]=+i.value||0; render(); });
+selV.onchange = render;
+function seg(id, set){ document.querySelectorAll('#'+id+' button').forEach(b=>b.onclick=()=>{ document.querySelectorAll('#'+id+' button').forEach(x=>x.classList.toggle('on',x===b)); set(b.dataset.v); render(); }); }
+seg('seg-alcance', v=>alcance=v); seg('seg-agrupar', v=>agrupar=v);
+
+function asignar(){
+  const primero = vs[0]; const map={}; vs.forEach(v=>map[v]=[]);
+  const sinFecha=[];
+  PAGOS.forEach(p=>{
+    if(!p.f){ sinFecha.push(p); return; }
+    let v = viernesDe(p.f);
+    if(v < primero) v = primero;           // vencidos → primer viernes
+    if(map[v]) map[v].push(p);
+  });
+  return {map, sinFecha};
+}
+
+function tablaGrupo(lista){
+  // agrupa por proveedor (junto) o deja una fila por pago, ordenado por fecha (agenda)
+  let html='<table class="t fija"><colgroup><col style="width:34%"><col style="width:9%"><col style="width:15%"><col style="width:11%"><col style="width:13%"><col style="width:18%"></colgroup><thead><tr><th style="width:38%">Proveedor / concepto</th><th>Obra</th><th>Factura</th><th>Fecha agendada</th><th>Sale de</th><th class="num">Monto</th></tr></thead><tbody>';
+  const ctaL = k => CUENTAS.find(c=>c.k===k).l.replace(' (transferencias y eCheq)','');
+  const estTag = p => p.est==='vencido'?'<span class="tag">vencido</span>':'';
+  if(agrupar==='junto'){
+    const porProv={};
+    lista.forEach(p=>(porProv[p.prov]=porProv[p.prov]||[]).push(p));
+    Object.keys(porProv).sort((a,b)=>a.localeCompare(b)).forEach(prov=>{
+      const ps=porProv[prov].sort((a,b)=>a.f.localeCompare(b.f)); const tot=ps.reduce((a,p)=>a+p.monto,0);
+      if(ps.length===1){ const p=ps[0];
+        html+=`<tr class="prov"><td>${prov}<div style="font-weight:400;color:#39403f">${p.conc}${estTag(p)}</div></td><td>${p.obra||'—'}</td><td>${p.fac||'—'}</td><td>${fmtF(p.f)}</td><td>${ctaL(p.cta)}</td><td class="num">${fmt(p.monto)}</td></tr>`;
+      } else {
+        html+=`<tr class="prov"><td>${prov} <span style="font-weight:400;color:var(--muted)">(${ps.length} pagos)</span></td><td></td><td></td><td></td><td></td><td class="num">${fmt(tot)}</td></tr>`;
+        ps.forEach(p=>html+=`<tr class="item"><td>${p.conc}${estTag(p)}</td><td>${p.obra||'—'}</td><td>${p.fac||'—'}</td><td>${fmtF(p.f)}</td><td>${ctaL(p.cta)}</td><td class="num">${fmt(p.monto)}</td></tr>`);
+      }
+    });
+  } else {
+    lista.slice().sort((a,b)=>a.f.localeCompare(b.f)||a.prov.localeCompare(b.prov)).forEach(p=>{
+      html+=`<tr><td><b>${p.prov}</b><div style="color:#39403f">${p.conc}${estTag(p)}</div></td><td>${p.obra||'—'}</td><td>${p.fac||'—'}</td><td>${fmtF(p.f)}</td><td>${ctaL(p.cta)}</td><td class="num">${fmt(p.monto)}</td></tr>`;
+    });
+  }
+  return html+'</tbody></table>';
+}
+
+function tablaSaldos(ini, salidas, titulo){
+  let tI=0,tS=0,tF=0;
+  let h=`<table class="t fija"><colgroup><col style="width:34%"><col><col><col></colgroup><thead><tr><th>Cuenta</th><th class="num">Saldo inicial</th><th class="num">Pagos del viernes</th><th class="num">${titulo}</th></tr></thead><tbody>`;
+  CUENTAS.forEach(c=>{ const i=ini[c.k], s=salidas[c.k]||0, f=i-s; tI+=i; tS+=s; tF+=f;
+    h+=`<tr><td>${c.l}</td><td class="num">${fmt(i)}</td><td class="num">${s?'− '+fmt(s):'—'}</td><td class="num ${f<0?'neg':''}"><b>${fmt(f)}</b></td></tr>`; });
+  h+=`<tr class="tot"><td>Total</td><td class="num">${fmt(tI)}</td><td class="num">− ${fmt(tS)}</td><td class="num ${tF<0?'neg':''}">${fmt(tF)}</td></tr></tbody></table>`;
+  return h;
+}
+
+function render(){
+  const vSel = selV.value;
+  const {map, sinFecha} = asignar();
+  const lista = alcance==='mes' ? vs.filter(v=>v>=vSel) : [vSel];
+  let saldo = {...saldoIni};
+  let h = `<div class="h-head"><div class="emp">Aislaciones Quilmes<small>Plan de pagos — uso interno</small></div>
+    <div class="tit"><b>Plan de pagos de los viernes</b><span>${alcance==='mes'?'Desde el '+fLarga(vSel)+' hasta fin de mes':fLarga(vSel)} · emitido el ${fLarga(vSel)}</span></div></div>`;
+  h += `<div class="sec-t">Saldos iniciales (al ${fLarga(vSel)})</div><table class="t"><tbody>${CUENTAS.map(c=>`<tr><td>${c.l}</td><td class="num">${fmt(saldoIni[c.k])}</td></tr>`).join('')}<tr class="tot"><td>Total disponible</td><td class="num">${fmt(CUENTAS.reduce((a,c)=>a+saldoIni[c.k],0))}</td></tr></tbody></table>`;
+
+  lista.forEach(v=>{
+    const ps = map[v]||[]; const total = ps.reduce((a,p)=>a+p.monto,0);
+    const salidas={}; ps.forEach(p=>salidas[p.cta]=(salidas[p.cta]||0)+p.monto);
+    h += `<div class="viernes ${v===vSel?'actual':''}"><div class="v-head"><b>Viernes ${new Date(v+'T12:00').getDate()} de ${MESES[new Date(v+'T12:00').getMonth()]}</b><span>${ps.length} pagos · ${fmt(total)}</span></div><div class="v-body">`;
+    if(!ps.length) h += `<div class="hint">Sin pagos agendados para esta semana.</div>`;
+    TIPOS.forEach(([k,l])=>{
+      const g = ps.filter(p=>p.tipo===k); if(!g.length) return;
+      h += `<div class="grupo-t"><span>${l}</span><span>${fmt(g.reduce((a,p)=>a+p.monto,0))}</span></div>` + tablaGrupo(g);
+    });
+    h += `<div class="sec-t" style="margin-top:12px">Saldo que queda a fin de la semana</div>` + tablaSaldos(saldo, salidas, 'Saldo al cierre');
+    h += `</div></div>`;
+    CUENTAS.forEach(c=>saldo[c.k] -= (salidas[c.k]||0));
+  });
+
+  if(sinFecha.length){
+    h += `<div class="sec-t">Pendientes sin fecha de pago (no se descuentan del saldo)</div>` + tablaGrupo(sinFecha.map(p=>({...p,f:'—'})));
+  }
+  h += `<div class="nota">Cada pago figura en el viernes de la semana en que está agendado. Lo vencido sin pagar se muestra en el primer viernes. El saldo inicial de cada viernes es el saldo al cierre del viernes anterior.</div>`;
+  h += `<div class="firmas"><div>Preparó</div><div>Tesorería</div><div>Aprobó</div></div>`;
+  document.getElementById('hoja').innerHTML = h;
+}
+render();
+</script>
+</body>
+</html>
