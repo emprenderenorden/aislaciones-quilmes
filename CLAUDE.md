@@ -1782,3 +1782,13 @@ principio de `backend-AppsScript.gs`).
   la empresa). Viaja dentro de `percepcionesJSON` (mismo redeploy
   pendiente). Probado en `iva-tests.js` (formulario, cuadro de la obra,
   guardado) y `resultados-tests.js` (se descuenta de Ganancias a pagar).
+- **Cambio (18/12): la Planilla de Pagos aclara la diferencia por
+  retenciones/percepciones de Ganancias.** En la X-790 (sin jornales) la
+  Diferencia daba −250.921,76 y no se entendía: es la retención de Ganancias
+  del cobro, que no entró al banco pero queda a cuenta del impuesto de la
+  empresa. Cuando hay retenciones o percepciones de Ganancias, debajo de la
+  Diferencia (pantalla y PDF) se desglosa: "Queda para los jornales de la
+  obra" (`paraJornales`) − retenciones − percepciones de Ganancias
+  (`ganACuenta`), con una nota que explica que no son una pérdida y se
+  descuentan en Resultados. El cálculo y el reparto no cambian. Probado en
+  `iva-tests.js`.

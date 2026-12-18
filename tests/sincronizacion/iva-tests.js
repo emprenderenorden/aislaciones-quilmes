@@ -70,6 +70,9 @@ const esperarGuardado=async p=>{ await p.waitForTimeout(1200); await p.waitForFu
     const txt=await A.textContent('#obra-detail-content');
     ok(/estado de resultados/.test(txt) && /Cuadro de IVA/.test(txt) && /4\.637\.791,23/.test(txt) && /1\.830\.664,72/.test(txt), 'la obra muestra el estado de resultados y el cuadro de IVA');
     ok(/14\.279\.374,71/.test(txt), 'la tabla de cobros muestra el total cancelado');
+    ok(/Queda para los jornales de la obra/.test(txt) && /a cuenta del impuesto a las ganancias/.test(txt) && /31\.102,82/.test(txt), 'la Planilla aclara que la diferencia son las retenciones de Ganancias');
+    const pj=await A.evaluate(()=>obraPlanillaPagos(getObra('x790')).paraJornales);
+    ok(cerca(pj,0), 'sin jornales, queda $0 para jornales ('+pj+')');
     if(process.env.SHOT_DIR) await A.screenshot({path:process.env.SHOT_DIR+'/shot-x790.png', fullPage:true}).catch(()=>{});
     // Percepciones en un gasto nuevo, desde el formulario
     await A.evaluate(()=>openModalCompra('x790'));

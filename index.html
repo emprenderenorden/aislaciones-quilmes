@@ -2147,7 +2147,10 @@ function obraPlanillaPagos(o){
   const comisionesTotal = dist.comisionVendedor + dist.gananciaNeta;
   const totalApartar = iva + iibb + pendientesTotal + materialesTotal + comisionesTotal;
   const diferencia = disponible - totalApartar;
-  return { iva, iibb, debCred, retGanancias, cuadro, materiales, materialesTotal, dist, comisionesTotal, yaPagado, yaPagadoTotal, pendientes, pendientesTotal, cobrado, disponible, totalApartar, diferencia };
+  const percGanancias = cuadro.percGanancias;
+  const ganACuenta = retGanancias + percGanancias;
+  const paraJornales = diferencia + ganACuenta;
+  return { iva, iibb, debCred, retGanancias, percGanancias, ganACuenta, paraJornales, cuadro, materiales, materialesTotal, dist, comisionesTotal, yaPagado, yaPagadoTotal, pendientes, pendientesTotal, cobrado, disponible, totalApartar, diferencia };
 }
 function renderObraPlanillaPagosCard(o){
   const p = obraPlanillaPagos(o);
@@ -2191,8 +2194,11 @@ function renderObraPlanillaPagosCard(o){
         <tr><td>Disponible</td><td class="num">${fmt(p.disponible)}</td></tr>
         <tr><td>Total a apartar</td><td class="num">${fmt(p.totalApartar)}</td></tr>
         <tr class="subtotal-row"><td>Diferencia</td><td class="num" style="color:${p.diferencia>=-MEDIO_CENTAVO?'var(--good)':'var(--bad)'};">${fmt(p.diferencia)}</td></tr>
-        ${notaRow('La diferencia queda para pagar los jornales de la obra')}
-        ${p.retGanancias>=MEDIO_CENTAVO?notaRow(`Retenciones de Ganancias sufridas: ${fmt(p.retGanancias)} — quedan a cuenta del impuesto a las ganancias de la empresa (no entraron al banco)`):''}
+        ${p.ganACuenta>=MEDIO_CENTAVO ? `
+        <tr><td style="padding-left:16px;">Queda para los jornales de la obra</td><td class="num">${fmt(p.paraJornales)}</td></tr>
+        ${p.retGanancias>=MEDIO_CENTAVO?`<tr><td style="padding-left:16px;">− Retenciones de Ganancias sufridas en los cobros</td><td class="num">${fmt(p.retGanancias)}</td></tr>`:''}
+        ${p.percGanancias>=MEDIO_CENTAVO?`<tr><td style="padding-left:16px;">− Percepciones de Ganancias en las compras</td><td class="num">${fmt(p.percGanancias)}</td></tr>`:''}
+        ${notaRow('Las retenciones y percepciones de Ganancias no entraron al banco, pero no son una pérdida: quedan a cuenta del impuesto a las ganancias de la empresa y se descuentan en Resultados de lo que haya que pagar. Por eso la diferencia da menos que lo que queda para los jornales')}` : notaRow('La diferencia queda para pagar los jornales de la obra')}
       </tbody>
     </table></div>`;
 }
@@ -2251,8 +2257,11 @@ function imprimirPlanillaPagos(obraId){
       <tr><td>Disponible</td><td class="num">${fmt(p.disponible)}</td></tr>
       <tr><td>Total a apartar</td><td class="num">${fmt(p.totalApartar)}</td></tr>
       <tr><td>Diferencia</td><td class="num">${fmt(p.diferencia)}</td></tr>
+      ${p.ganACuenta>=MEDIO_CENTAVO ? `<tr><td style="padding-left:12px;">Queda para los jornales de la obra</td><td class="num">${fmt(p.paraJornales)}</td></tr>
+      ${p.retGanancias>=MEDIO_CENTAVO?`<tr><td style="padding-left:12px;">− Retenciones de Ganancias sufridas</td><td class="num">${fmt(p.retGanancias)}</td></tr>`:''}
+      ${p.percGanancias>=MEDIO_CENTAVO?`<tr><td style="padding-left:12px;">− Percepciones de Ganancias en las compras</td><td class="num">${fmt(p.percGanancias)}</td></tr>`:''}` : ''}
     </table></div>
-    <div class="box"><div style="font-size:11px;color:#6B7573;font-style:italic;">La diferencia queda para pagar los jornales de la obra.${p.retGanancias>=MEDIO_CENTAVO?` Retenciones de Ganancias sufridas: ${fmt(p.retGanancias)} (a cuenta del impuesto a las ganancias de la empresa).`:''}</div></div>`);
+    <div class="box"><div style="font-size:11px;color:#6B7573;font-style:italic;">${p.ganACuenta>=MEDIO_CENTAVO ? 'Diferencia = lo que queda para los jornales de la obra − retenciones y percepciones de Ganancias. Esas retenciones/percepciones no entraron al banco, pero no son una pérdida: quedan a cuenta del impuesto a las ganancias de la empresa (se descuentan en Resultados).' : 'La diferencia queda para pagar los jornales de la obra.'}</div></div>`);
 }
 /* ======================= RENDER: OBRA ======================= */
 function renderObraDetail(){
