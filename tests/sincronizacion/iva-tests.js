@@ -76,7 +76,7 @@ const esperarGuardado=async p=>{ await p.waitForTimeout(1200); await p.waitForFu
     if(process.env.SHOT_DIR) await A.screenshot({path:process.env.SHOT_DIR+'/shot-x790.png', fullPage:true}).catch(()=>{});
     // Percepciones en un gasto nuevo, desde el formulario
     await A.evaluate(()=>openModalCompra('x790'));
-    await A.fill('#f-concepto','Lana con percepciones'); await A.fill('#f-cantidad','1'); await A.fill('#f-unitario','1000');
+    await A.fill('#f-concepto','Lana con percepciones'); await A.evaluate(()=>{document.getElementById('wrap-mas').open=true;}); await A.fill('#f-cantidad','1'); await A.fill('#f-unitario','1000');
     await A.check('#f-iva'); await A.fill('#f-percep-iva','30'); await A.fill('#f-percep-iibb','20'); await A.fill('#f-percep-gan','15');
     await A.click('#modal-content .modal-actions button.btn-primary');
     const gp=await A.evaluate(()=>{ const p=state.pagos.find(x=>x.concepto==='Lana con percepciones'); return {m:p.monto,iva:pagoIvaMonto(p),pi:p.percepcionIva,pg:p.percepcionGanancias,pgo:obraCuadroIva(getObra('x790')).percGanancias}; });

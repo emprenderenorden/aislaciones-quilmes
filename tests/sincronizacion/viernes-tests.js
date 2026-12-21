@@ -57,7 +57,7 @@ const esperarGuardado=async p=>{ await p.waitForTimeout(1200); await p.waitForFu
     await A.evaluate(()=>renderAll());
     ok(await A.inputValue('#pv-saldos .pv-saldo:nth-child(1) input')==='10000', 'el saldo cargado se mantiene al refrescarse la pantalla');
     // Editar un pago y ponerle la fecha del viernes → aparece
-    await A.evaluate((F)=>{ openModalCompra(null,'jueves'); document.getElementById('f-fechapago').value=F; submitCompra('jueves'); setPagosFilter('todos'); setPagosFilter('viernes'); },F);
+    await A.evaluate((F)=>{ openModalCompra(null,'jueves'); document.getElementById('f-fechapago').value=F; submitCompra('jueves'); setPagosFilter('historial'); setPagosFilter('viernes'); },F);
     await esperarGuardado(A);
     txt=await A.textContent('#pv-hoja');
     ok(/Del jueves/.test(txt)&&/9\.800,00/.test(txt), 'un pago editado con fecha de ese viernes aparece al volver a abrir (total 9.800)');

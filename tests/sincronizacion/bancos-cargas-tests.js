@@ -30,8 +30,8 @@ const esperarGuardado=async p=>{ await p.waitForTimeout(1200); await p.waitForFu
     const A=await tab(b);
     const F=await A.evaluate(()=>today());
     // Formularios: bancos y sin eCheq
-    const opts=await A.evaluate(()=>{ openModalCompra(); const o=[...document.querySelectorAll('#f-forma option')].map(x=>x.value); closeModal(); return o; });
-    ok(opts.includes('Transferencia Galicia')&&opts.includes('Transferencia BBVA')&&!opts.includes('eCheq')&&!opts.includes('Transferencia'), 'Registrar gasto ofrece Transferencia Galicia / BBVA y ya no eCheq ('+opts.join(', ')+')');
+    const opts=await A.evaluate(()=>{ openModalCompra(); const o=[...document.querySelectorAll('#f-salida option')].map(x=>x.value); closeModal(); return o; });
+    ok(opts.includes('Transferencia Galicia')&&opts.includes('Transferencia BBVA')&&opts.includes('FIMA|obras')&&!opts.includes('eCheq')&&!opts.includes('Transferencia'), 'Cargar gasto: un solo "Sale de" con Galicia / BBVA / efectivo / fondos FIMA y sin eCheq ('+opts.join(', ')+')');
     await A.evaluate((F)=>{
       state.proveedores.push({id:'prA',nombre:'Edenor'},{id:'prB',nombre:'Corralón Quilmes'});
       const pg=(id,o)=>({id,tipo:'obra',obraId:'ob1',categoria:'materiaPrima',concepto:id,cantidad:1,unitario:o.monto,ivaAplica:false,proveedorId:'prB',numeroFactura:null,fechaFactura:'2026-12-01',formaPago:'A definir',fechaPago:null,numeroOC:null,origenFondo:null,pagosRealizados:[],...o});
@@ -85,7 +85,7 @@ const esperarGuardado=async p=>{ await p.waitForTimeout(1200); await p.waitForFu
     ok(/Banco BBVA/.test(pdf)&&!/<select/.test(pdf), 'el PDF muestra la cuenta como texto, sin selectores');
     // Editar un gasto viejo sin tocar el medio no lo cambia
     await A.evaluate(()=>{ state.pagos.push({id:'viejo2',tipo:'fijo',obraId:null,categoria:'otros',concepto:'Viejo',cantidad:1,unitario:50,ivaAplica:false,monto:50,proveedorId:null,numeroFactura:null,fechaFactura:'2026-10-01',formaPago:'eCheq',fechaPago:null,numeroOC:null,origenFondo:null,pagosRealizados:[]}); openModalCompra(null,'viejo2'); });
-    ok(/eCheq \(sin banco\)/.test(await A.textContent('#f-forma')), 'al editar un gasto viejo se ve su medio "eCheq (sin banco)"');
+    ok(/eCheq \(sin banco\)/.test(await A.textContent('#f-salida')), 'al editar un gasto viejo se ve su medio "eCheq (sin banco)"');
     await A.evaluate(()=>submitCompra('viejo2'));
     ok(await A.evaluate(()=>state.pagos.find(p=>p.id==='viejo2').formaPago)==='eCheq', 'guardar sin tocar el medio no lo cambia');
     // Celular

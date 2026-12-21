@@ -221,6 +221,23 @@
   .firma-pad{display:block;width:100%;height:auto;aspect-ratio:500/170;background:#fff;border:1px dashed var(--line);border-radius:8px;touch-action:none;cursor:crosshair;}
   .modal .modal-sub{font-size:12px;color:var(--muted);margin-bottom:18px;}
   .form-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;}
+  .form-grid > *{min-width:0;}
+  .field input,.field select,.field textarea{min-width:0;max-width:100%;box-sizing:border-box;}
+  .lbl-sub{font-weight:400;text-transform:none;letter-spacing:0;color:var(--muted);}
+  .pagos-filtros{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:-4px 0 14px;}
+  .pagos-filtros select{border:1px solid var(--line);border-radius:8px;padding:7px 10px;font-size:13px;font-family:'Montserrat',sans-serif;background:var(--surface);max-width:100%;}
+  .pagos-filtros .sub{font-size:12.5px;color:var(--muted);margin-left:auto;}
+  .apagar-grupo{display:flex;justify-content:space-between;align-items:flex-end;gap:10px;margin:18px 0 8px;font-size:14px;}
+  .apagar-grupo span{display:block;font-size:12px;color:var(--muted);font-weight:400;}
+  .apagar-grupo.vencido b{color:var(--bad);}
+  .apagar-grupo .mono{font-size:13px;color:var(--muted);white-space:nowrap;}
+  details.mas-datos{margin-top:12px;border:1px solid var(--line);border-radius:10px;padding:8px 12px;}
+  details.mas-datos > summary{cursor:pointer;font-size:12.5px;font-weight:600;color:var(--teal-deep);list-style:none;}
+  details.mas-datos > summary::-webkit-details-marker{display:none;}
+  details.mas-datos > summary span{font-weight:400;color:var(--muted);}
+  details.mas-datos[open] > summary{margin-bottom:10px;}
+  details.mas-datos.solo-cantidad{border:none;padding:0;}
+  details.mas-datos.solo-cantidad > summary{display:none;}
   .field{display:flex;flex-direction:column;gap:5px;}
   .field.span2{grid-column:1/-1;}
   .field label{font-size:11px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.03em;}
@@ -473,7 +490,7 @@
     </div>
     <div class="accesos-rapidos">
       <button class="acceso principal solo-mobile" onclick="irAAsistenciaDeHoy()"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 2v4M16 2v4M9 15l2 2 4-4"/></svg>Marcar asistencia de hoy</button>
-      <button class="acceso" onclick="openModalCompra(null)"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="2" y="6" width="20" height="13" rx="2"/><path d="M2 10h20M6 15h4"/></svg>Registrar gasto</button>
+      <button class="acceso" onclick="openModalCompra(null)"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="2" y="6" width="20" height="13" rx="2"/><path d="M2 10h20M6 15h4"/></svg>Cargar gasto</button>
       <button class="acceso" onclick="openModalOrdenCompra(null)"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4M9 12h7M9 16h5"/></svg>Nueva orden de compra</button>
       <button class="acceso" onclick="openModalCobroRapido()"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3v18M17 7H9.5a3 3 0 000 6h5a3 3 0 010 6H6"/></svg>Registrar cobro</button>
     </div>
@@ -688,25 +705,25 @@
   <!-- ============ PAGOS ============ -->
   <div class="view" id="view-pagos">
     <div class="topbar">
-      <div><h1>Pagos</h1><div class="sub">Gastos fijos, gastos de obra e ingresos al fondo FIMA</div></div>
+      <div><h1>Pagos</h1><div class="sub">Lo que se debe, lo que se paga cada viernes y el historial</div></div>
       <div class="topbar-actions">
         <button class="btn btn-ghost hidden" id="btn-pdf-pagos" onclick="imprimirPagos()" title="Abrir para imprimir o guardar como PDF">⬇ Descargar PDF</button>
-        <button class="btn btn-ghost" onclick="openModalMovimientoFima()">+ Ingreso a FIMA</button>
-        <button class="btn btn-primary" onclick="registrarPagoDesdePestana()">+ Registrar pago</button>
+        <button class="btn btn-primary" onclick="registrarPagoDesdePestana()">+ Cargar gasto</button>
       </div>
     </div>
     <div class="section-title"><div class="filter-tabs">
-      <div class="filter-tab active" data-filter="todos" onclick="setPagosFilter('todos')">Todos</div>
-      <div class="filter-tab" data-filter="obra" onclick="setPagosFilter('obra')">Gastos de obra</div>
-      <div class="filter-tab" data-filter="fijo" onclick="setPagosFilter('fijo')">Costos fijos</div>
-      <div class="filter-tab" data-filter="variable" onclick="setPagosFilter('variable')">Gastos variables</div>
-      <div class="filter-tab" data-filter="stock" onclick="setPagosFilter('stock')">Compras de stock</div>
+      <div class="filter-tab active" data-filter="apagar" onclick="setPagosFilter('apagar')">A pagar</div>
       <div class="filter-tab" data-filter="viernes" onclick="setPagosFilter('viernes')">Pagos del viernes</div>
-      <div class="filter-tab" data-filter="fima" onclick="setPagosFilter('fima')">Ingresos a FIMA</div>
+      <div class="filter-tab" data-filter="historial" onclick="setPagosFilter('historial')">Historial</div>
+      <div class="filter-tab" data-filter="fijo" onclick="setPagosFilter('fijo')">Costos fijos</div>
       <div class="filter-tab" data-filter="proveedores" onclick="setPagosFilter('proveedores')">Proveedores</div>
+    </div></div>
+    <div class="pagos-filtros" id="pagos-filtros">
+      <select id="pagos-tipo-filter" onchange="setPagosTipoFilter(this.value)"></select>
+      <select id="pagos-cat-filter" onchange="setPagosCategoriaFilter(this.value)"></select>
+      <span class="sub" id="pagos-filtros-resumen"></span>
     </div>
-    <select id="pagos-cat-filter" class="filter-tab" style="padding:6px 10px;" onchange="setPagosCategoriaFilter(this.value)"></select>
-    </div>
+    <div class="hidden" id="pagos-apagar"></div>
     <div class="card card-table" id="pagos-table-egresos"><table>
       <thead><tr><th>Obra / destino</th><th>Concepto</th><th>Nº OC</th><th>Proveedor / factura</th><th class="num">Monto</th><th class="num">Saldo</th><th>Fecha de pago</th><th>Estado</th><th></th></tr></thead>
       <tbody id="pagos-body"></tbody>
@@ -733,10 +750,6 @@
       </div>
       <div class="pv-hoja-wrap"><div class="pv-hoja" id="pv-hoja"></div></div>
     </div>
-    <div class="card card-table hidden" id="pagos-table-fima"><table>
-      <thead><tr><th>Fecha</th><th>Fondo destino (objetivo)</th><th>Concepto</th><th class="num">Monto</th></tr></thead>
-      <tbody id="pagos-fima-body"></tbody>
-    </table></div>
     <div class="hidden" id="pagos-table-proveedores">
       <div class="card card-table"><table>
         <thead><tr><th>Proveedor</th><th class="num">Facturas pendientes</th><th class="num">Total adeudado</th><th></th></tr></thead>
@@ -747,7 +760,7 @@
       <span class="link-btn" onclick="setPagosFilter('proveedores')">← Volver a proveedores</span>
       <div class="topbar" style="margin-top:10px;">
         <div><h1 id="proveedor-detalle-nombre" style="font-size:18px;">—</h1><div class="sub">Total adeudado: <b id="proveedor-detalle-deuda" class="mono">$ 0</b></div></div>
-        <div class="topbar-actions"><button class="btn btn-ghost" onclick="openModalEditarProveedor(state.selectedProveedorId)">Editar datos</button><button class="btn btn-primary" onclick="openModalPagoProveedor()">+ Registrar pago</button></div>
+        <div class="topbar-actions"><button class="btn btn-ghost" onclick="openModalEditarProveedor(state.selectedProveedorId)">Editar datos</button><button class="btn btn-primary" onclick="openModalPagoProveedor()">Pagar al proveedor</button></div>
       </div>
       <div class="card" id="proveedor-detalle-contacto" style="margin-bottom:16px;font-size:12.5px;color:var(--muted);"></div>
       <div class="card card-table"><table>
@@ -1236,7 +1249,8 @@ let state = {
   ordenesCompra: [],
   ordenesFilter: 'pendiente',
   selectedProveedorId: null,
-  pagosFilter: 'todos',
+  pagosFilter: 'apagar',
+  pagosTipoFilter: 'todos',
   pagosCategoriaFilter: 'todas',
   obraGastosCategoriaFilter: 'todas',
   datosEmpresa: {
@@ -1276,7 +1290,7 @@ function loadState(opts){
         registrarVistos(idsDeEstado(state));
         if(esCargaInicial){
           state.selectedObraId = (data.state.obras&&data.state.obras[0]&&data.state.obras[0].id) || null;
-          state.ordenesFilter = 'pendiente'; state.selectedProveedorId = null; state.pagosFilter = 'todos';
+          state.ordenesFilter = 'pendiente'; state.selectedProveedorId = null; state.pagosFilter = 'apagar';
         }
         return true;
       } else if(data && data.error){
@@ -2437,7 +2451,7 @@ function renderObraDetail(){
         <option value="todas" ${state.obraGastosCategoriaFilter==='todas'?'selected':''}>Todas las categorías</option>
         ${['materiaPrima','manoObra','combustible','telepase','logistica','estadia','otros'].map(k=>`<option value="${k}" ${state.obraGastosCategoriaFilter===k?'selected':''}>${catLabel[k]}</option>`).join('')}
       </select>
-      <button class="btn btn-ghost btn-sm" onclick="openModalCompra('${o.id}')">+ Registrar compra/gasto</button>
+      <button class="btn btn-ghost btn-sm" onclick="openModalCompra('${o.id}')">+ Cargar gasto</button>
     </div></div>
     <div class="card card-table"><table>
       <thead><tr><th>Categoría</th><th>Detalle</th><th>Nº OC</th><th>Proveedor / factura</th><th class="num">Monto</th><th class="num">Saldo</th><th>Fecha de pago</th><th>Estado</th><th></th></tr></thead>
@@ -3640,8 +3654,8 @@ function openModalAdelanto(trabajadorId, mes){
       <div class="field"><label>Fecha en que se da</label><input id="f-adel-fecha" type="date" value="${hoy}"></div>
       <div class="field"><label>Se descuenta del mes</label><input id="f-adel-mes" type="month" value="${mesDefault}"></div>
       <div class="field"><label>Quincena</label><select id="f-adel-q"><option value="1" ${qDefault===1?'selected':''}>1ª quincena</option><option value="2" ${qDefault===2?'selected':''}>2ª quincena</option></select></div>
-      <div class="field"><label>Medio de pago</label><select id="f-forma" onchange="onMedioPagoChange()">${opcionesMedioPago(['Efectivo', ...MEDIOS_PAGO_REALES.filter(m=>m!=='Efectivo')],'Efectivo')}</select></div>
-      <div class="field hidden" id="wrap-fondo"><label>Fondo que paga</label><select id="f-fondo">${fondoOptionsHTML('jornales')}</select></div>
+      ${salidaFieldHtml('Efectivo', 'jornales', {conADefinir:false})}
+
       <div class="field span2"><label>Nota (opcional)</label><input id="f-adel-nota" placeholder="Ej: pedido por gastos médicos"></div>
     </div>
     <div class="modal-actions"><button class="btn btn-ghost" onclick="closeModal()">Cancelar</button><button class="btn btn-primary" onclick="submitAdelanto()">Registrar adelanto</button></div>`;
@@ -4326,10 +4340,9 @@ function openModalStockCompra(){
       <div class="field"><label>Precio unitario ($, sin IVA)</label><input id="f-costo" class="mono-in" type="number" step="0.01" value="0"></div>
       <div class="field checkbox span2"><input type="checkbox" id="f-iva" checked><label>Aplica IVA (21%)</label></div>
       <div class="field"><label>Fecha de factura (para IVA)</label><input id="f-fecha-factura" type="date" value="${today()}"></div>
-      <div class="field"><label>Medio de pago</label><select id="f-forma" onchange="onMedioPagoChange()">${opcionesMedioPago(MEDIOS_PAGO,'A definir')}</select></div>
+      ${salidaFieldHtml('A definir', null, {conADefinir:true})}
       <div class="field checkbox"><input type="checkbox" id="f-sinfecha" checked onchange="document.getElementById('wrap-fecha').classList.toggle('hidden', this.checked)"><label>Sin fecha de pago todavía</label></div>
       <div class="field hidden" id="wrap-fecha"><label>Fecha de pago</label><input id="f-fechapago" type="date"></div>
-      <div class="field hidden" id="wrap-fondo"><label>Fondo que paga</label><select id="f-fondo">${fondoOptionsHTML()}</select></div>
     </div>
     <div class="modal-actions"><button class="btn btn-ghost" onclick="closeModal()">Cancelar</button><button class="btn btn-primary" onclick="submitStockCompra()">Registrar</button></div>`;
   overlay.classList.add('open');
@@ -4388,7 +4401,8 @@ function ocBadge(numeroOC){ return numeroOC ? `<span class="oc-code">${numeroOC}
 function verOrdenEnPagos(id){
   const o = getOrden(id); if(!o) return;
   showView('pagos');
-  setPagosFilter(o.tipo);
+  state.pagosTipoFilter = o.tipo==='stock' ? 'stock' : (o.tipo||'todos');
+  setPagosFilter('historial');
 }
 function openModalConfigEmpresa(){
   const e = state.datosEmpresa;
@@ -4990,10 +5004,9 @@ function openModalEfectivizarOrden(id){
       <div class="field"><label>Monto final ($, con IVA si aplica)</label><input id="f-monto" class="mono-in" type="number" step="0.01" value="${r2(o.monto)}"></div>
       <div class="field checkbox"><input type="checkbox" id="f-iva" ${o.ivaAplica?'checked':''}><label>El monto incluye IVA (21%)</label></div>
       <div class="field"><label>Fecha de factura (para IVA)</label><input id="f-fecha-factura" type="date" value="${today()}"></div>
-      <div class="field"><label>Medio de pago</label><select id="f-forma" onchange="onMedioPagoChange()">${opcionesMedioPago(MEDIOS_PAGO,'A definir')}</select></div>
+      ${salidaFieldHtml('A definir', null, {conADefinir:true})}
       <div class="field checkbox"><input type="checkbox" id="f-sinfecha" checked onchange="document.getElementById('wrap-fecha').classList.toggle('hidden', this.checked)"><label>Sin fecha de pago todavía</label></div>
       <div class="field hidden" id="wrap-fecha"><label>Fecha de pago</label><input id="f-fechapago" type="date"></div>
-      <div class="field hidden" id="wrap-fondo"><label>Fondo que paga</label><select id="f-fondo">${fondoOptionsHTML()}</select></div>
     </div>
     ${repartoHtml}
     <div class="modal-actions"><button class="btn btn-ghost" onclick="closeModal()">Cancelar</button><button class="btn btn-primary" onclick="submitEfectivizarOrden('${id}')">Confirmar compra</button></div>`;
@@ -5060,87 +5073,143 @@ function submitEfectivizarOrden(id){
   closeModal(); renderAll();
 }
 
-/* ======================= PAGOS ======================= */
-// "+ Registrar pago" abre el formulario que corresponde a la pestaña en la
-// que se está: en Compras de stock, la compra de stock (repone cantidad);
-// en Gastos de obra / variables, el gasto con ese tipo ya elegido.
+/* ======================= PAGOS =======================
+   Pestañas pensadas para quien paga: A pagar (todo lo que falta pagar,
+   agrupado por cuándo) · Pagos del viernes (la hoja del día de pagos) ·
+   Historial (todo) · Costos fijos (grilla por mes) · Proveedores. En A pagar
+   e Historial se filtra por tipo de gasto (obra, fijo, variable, stock) y
+   categoría. "Cargar gasto" anota lo que se debe; "Pagar" registra la salida
+   de la plata. */
+const PAGOS_TIPOS = [['todos','Todos los gastos'],['obra','Gastos de obra'],['fijo','Costos fijos'],['variable','Gastos variables / otros'],['stock','Compras de stock']];
+// "+ Cargar gasto" abre el formulario según el tipo filtrado: compra de stock
+// (repone cantidad) o el gasto con ese tipo ya elegido.
 function registrarPagoDesdePestana(){
-  if(state.pagosFilter==='stock') return openModalStockCompra();
-  openModalCompra(null, null, ['obra','variable'].includes(state.pagosFilter) ? state.pagosFilter : null);
+  if(state.pagosTipoFilter==='stock') return openModalStockCompra();
+  openModalCompra(null, null, ['obra','variable','fijo'].includes(state.pagosTipoFilter) ? state.pagosTipoFilter : null);
 }
 function setPagosFilter(f){
   state.pagosFilter=f;
-  document.querySelectorAll('.filter-tab').forEach(t=>t.classList.toggle('active', t.dataset.filter===f));
+  document.querySelectorAll('#view-pagos .filter-tab').forEach(t=>t.classList.toggle('active', t.dataset.filter===f));
   state.selectedProveedorId = null;
-  state.pagosCategoriaFilter = 'todas';
   renderPagos();
 }
+function setPagosTipoFilter(v){ state.pagosTipoFilter = v; state.pagosCategoriaFilter = 'todas'; renderPagos(); }
 function setPagosCategoriaFilter(v){ state.pagosCategoriaFilter = v; renderPagos(); }
 // Las claves de categoría se repiten entre tipos (ej. 'otros'), así que el
 // filtro usa "tipo|categoría".
 function categoriaOptionsForPagosFilter(){
   const conTipo = (tipo, labels)=> Object.fromEntries(Object.entries(labels).map(([k,l])=>[tipo+'|'+k, l]));
   const obra = conTipo('obra', {materiaPrima:catLabel.materiaPrima, manoObra:catLabel.manoObra, combustible:catLabel.combustible, telepase:catLabel.telepase, logistica:catLabel.logistica, estadia:catLabel.estadia, otros:catLabel.otros});
-  if(state.pagosFilter==='obra') return obra;
-  if(state.pagosFilter==='variable') return conTipo('variable', catVariableLabel);
+  const t = state.pagosTipoFilter;
+  if(t==='obra') return obra;
+  if(t==='variable') return conTipo('variable', catVariableLabel);
+  if(t==='fijo') return conTipo('fijo', catFijaLabel);
+  if(t==='stock') return {};
   const marca = (o, sufijo)=> Object.fromEntries(Object.entries(o).map(([k,l])=>[k, l+sufijo]));
   return {...obra, 'stock|*':'Reposición de stock', ...marca(conTipo('fijo', catFijaLabel), ' (fijo)'), ...marca(conTipo('variable', catVariableLabel), ' (variable)')};
 }
-// Misma lógica de filtro/orden que usa la tabla en pantalla (renderPagos) —
-// la reutiliza imprimirPagos() para que el PDF muestre exactamente lo que
-// se ve filtrado en ese momento.
+// Mismo filtro que la tabla en pantalla — lo reutiliza imprimirPagos() para
+// que el PDF muestre exactamente lo que se ve filtrado. En "A pagar" solo
+// entra lo que todavía tiene saldo.
 function pagosFiltrados(){
   let rows = state.pagos;
-  if(state.pagosFilter!=='todos') rows = rows.filter(p=>p.tipo===state.pagosFilter);
+  if(state.pagosTipoFilter!=='todos') rows = rows.filter(p=>p.tipo===state.pagosTipoFilter);
   if(state.pagosCategoriaFilter!=='todas'){
     const [tipo, cat] = state.pagosCategoriaFilter.split('|');
     rows = rows.filter(p=>p.tipo===tipo && (cat==='*' || p.categoria===cat));
   }
+  if(state.pagosFilter==='apagar') rows = rows.filter(p=>pagoSaldo(p)>=MEDIO_CENTAVO);
   return [...rows].sort((a,b)=>(b.fechaPago||'').localeCompare(a.fechaPago||''));
 }
+// Grupos de "A pagar", según la fecha de pago y el viernes de esta semana
+// (los pagos se hacen los viernes).
+function grupoAPagar(p, viernes){
+  const f = p.fechaPago, hoy = today();
+  if(!f) return 'sinfecha';
+  if(f < hoy && pagoEstado(p)!=='programado') return 'vencido';
+  if(f <= viernes) return 'viernes';
+  return 'proximos';
+}
+const salidaDePago = (p)=> p.formaPago==='FIMA' || p.origenFondo ? 'FIMA · '+(fondoLabel[p.origenFondo]||'sin fondo') : salidaTxt(p.formaPago||'A definir');
+function renderPagosAPagar(){
+  const viernes = pvViernesPorDefecto();
+  const rows = pagosFiltrados();
+  const grupos = {vencido:[], viernes:[], proximos:[], sinfecha:[]};
+  rows.forEach(p=>grupos[grupoAPagar(p, viernes)].push(p));
+  const titulos = {vencido:['Vencidos sin pagar','Tenían fecha de pago y todavía no se pagaron'], viernes:[`Este viernes (${fmtFecha(viernes)})`, 'Los que se pagan en la próxima hoja de pagos'], proximos:['Próximos viernes',''], sinfecha:['Sin fecha de pago','Todavía no se decidió cuándo se pagan']};
+  const total = rows.reduce((a,p)=>a+pagoSaldo(p),0);
+  document.getElementById('pagos-filtros-resumen').textContent = `${rows.length} gasto${rows.length===1?'':'s'} a pagar · ${fmt(total)}`;
+  const fila = (p)=>{
+    const est = pagoEstado(p), {dot, txt} = pagoEstadoInfo(est);
+    const prov = getProveedor(p.proveedorId);
+    const destino = p.obraId ? `<span class="link-btn" onclick="goToObra('${p.obraId}')"><span class="obra-code">${getObra(p.obraId)?.code||''}</span></span>` : destinoPagoTxt(p);
+    const doc = [p.numeroFactura, p.numeroOC].filter(Boolean).join(' · ') || '—';
+    const g = grupoAPagar(p, viernes);
+    let acc = `<span class="link-btn" onclick="openModalFinalizarPago('${p.id}')">Pagar</span>`;
+    if(g==='sinfecha' || g==='vencido' || (g==='proximos' && est!=='programado')) acc += ` · <span class="link-btn" onclick="programarParaViernes('${p.id}')" title="Ponerle fecha de pago el viernes ${fmtFecha(viernes)}">Pasar al viernes ${fmtFecha(viernes).slice(0,5)}</span>`;
+    if(!ocLigadaAPago(p.id) && !p.origenFondo) acc += ` · <span class="link-btn" onclick="openModalCompra(null,'${p.id}')">Editar</span>`;
+    return `<tr><td><b>${prov?prov.nombre:'Sin proveedor'}</b><div class="sub" style="font-size:12px;color:var(--muted);">${p.concepto}</div></td><td>${destino}</td><td>${doc}</td><td class="mono">${p.fechaPago?fmtFecha(p.fechaPago):'—'}</td><td><span class="estado-dot ${dot}"></span>${txt}</td><td>${salidaDePago(p)}</td><td class="num">${fmt(pagoSaldo(p))}</td><td>${acc}</td></tr>`;
+  };
+  const orden = (a,b)=>(a.fechaPago||'').localeCompare(b.fechaPago||'') || (getProveedor(a.proveedorId)?.nombre||'').localeCompare(getProveedor(b.proveedorId)?.nombre||'');
+  let h = '';
+  ['vencido','viernes','proximos','sinfecha'].forEach(k=>{
+    const lista = grupos[k].sort(orden); if(!lista.length) return;
+    const sub = lista.reduce((a,p)=>a+pagoSaldo(p),0);
+    h += `<div class="apagar-grupo ${k}"><div><b>${titulos[k][0]}</b>${titulos[k][1]?`<span>${titulos[k][1]}</span>`:''}</div><div class="mono"><b>${fmt(sub)}</b> · ${lista.length}</div></div>
+      <div class="card card-table"><table><thead><tr><th>Proveedor / concepto</th><th>Obra / destino</th><th>Factura / OC</th><th>Fecha de pago</th><th>Estado</th><th>Sale de</th><th class="num">Saldo</th><th></th></tr></thead>
+      <tbody class="apagar-body">${lista.map(fila).join('')}</tbody></table></div>`;
+  });
+  document.getElementById('pagos-apagar').innerHTML = h || `<div class="card" style="text-align:center;color:var(--muted);">No hay nada pendiente de pago${state.pagosTipoFilter!=='todos'||state.pagosCategoriaFilter!=='todas'?' con este filtro':''}.</div>`;
+}
+// "Pasar al viernes": le pone fecha de pago el viernes de esta semana. Si
+// ese viernes es hoy, queda pendiente para marcarlo pagado en la hoja del
+// día; si es futuro, queda programado (como cualquier gasto con fecha).
+function programarParaViernes(pagoId){
+  const p = state.pagos.find(x=>x.id===pagoId); if(!p) return;
+  const viernes = pvViernesPorDefecto();
+  p.fechaPago = viernes;
+  const yaHayPagoReal = (p.pagosRealizados||[]).some(r=>r.aplicado!==false);
+  p.pagosRealizados = (p.pagosRealizados||[]).filter(r=>r.aplicado!==false);
+  if(!yaHayPagoReal && viernes>today()) aplicarCompromisoDePago(p, viernes, p.formaPago, p.origenFondo||null);
+  marcarEditado('pagos', p.id);
+  renderAll(); toast(`Pasado al viernes ${fmtFecha(viernes)}`);
+}
 function renderPagos(){
-  document.getElementById('pagos-table-egresos').classList.toggle('hidden', state.pagosFilter==='fima'||state.pagosFilter==='proveedores'||state.pagosFilter==='fijo');
-  document.getElementById('pagos-costos-fijos').classList.toggle('hidden', state.pagosFilter!=='fijo');
-  document.getElementById('pagos-viernes').classList.toggle('hidden', state.pagosFilter!=='viernes');
-  if(state.pagosFilter==='viernes'){
-    ['pagos-table-egresos','pagos-table-fima','pagos-table-proveedores','pagos-table-proveedor-detalle','btn-pdf-pagos','pagos-cat-filter'].forEach(id=>document.getElementById(id).classList.add('hidden'));
-    renderPagosViernes(); return;
-  }
-  document.getElementById('pagos-table-fima').classList.toggle('hidden', state.pagosFilter!=='fima');
-  document.getElementById('pagos-table-proveedores').classList.toggle('hidden', !(state.pagosFilter==='proveedores' && !state.selectedProveedorId));
-  document.getElementById('pagos-table-proveedor-detalle').classList.toggle('hidden', !(state.pagosFilter==='proveedores' && state.selectedProveedorId));
-  document.getElementById('btn-pdf-pagos').classList.toggle('hidden', state.pagosFilter==='fima'||state.pagosFilter==='proveedores'||state.pagosFilter==='fijo');
-
-  const catFilterEl = document.getElementById('pagos-cat-filter');
-  const mostrarCatFilter = !['fima','proveedores','fijo','stock'].includes(state.pagosFilter);
-  catFilterEl.classList.toggle('hidden', !mostrarCatFilter);
-  if(mostrarCatFilter){
-    const opts = categoriaOptionsForPagosFilter();
-    catFilterEl.innerHTML = `<option value="todas">Todas las categorías</option>` +
-      Object.entries(opts).map(([k,l])=>`<option value="${k}" ${state.pagosCategoriaFilter===k?'selected':''}>${l}</option>`).join('');
-  }
-
-  if(state.pagosFilter==='fima'){
-    const ingresos = state.movimientosFima.filter(m=>m.tipo==='in').sort((a,b)=>b.fecha.localeCompare(a.fecha));
-    document.getElementById('pagos-fima-body').innerHTML = ingresos.length ? ingresos.map(m=>`<tr><td class="mono">${fmtFecha(m.fecha)}</td><td>${fondoLabel[m.fondo]}</td><td>${m.concepto}</td><td class="num">${fmt(m.monto)}</td></tr>`).join('') : `<tr class="empty-row"><td colspan="4">Todavía no se registraron ingresos a FIMA</td></tr>`;
-    return;
-  }
-  if(state.pagosFilter==='fijo'){ renderCostosFijos(); return; }
-  if(state.pagosFilter==='proveedores'){
+  const f = state.pagosFilter;
+  const conFiltros = f==='apagar' || f==='historial';
+  const vis = (id, on)=> document.getElementById(id).classList.toggle('hidden', !on);
+  vis('pagos-filtros', conFiltros);
+  vis('pagos-apagar', f==='apagar');
+  vis('pagos-table-egresos', f==='historial');
+  vis('pagos-costos-fijos', f==='fijo');
+  vis('pagos-viernes', f==='viernes');
+  vis('pagos-table-proveedores', f==='proveedores' && !state.selectedProveedorId);
+  vis('pagos-table-proveedor-detalle', f==='proveedores' && !!state.selectedProveedorId);
+  vis('btn-pdf-pagos', conFiltros);
+  if(f==='viernes'){ renderPagosViernes(); return; }
+  if(f==='fijo'){ renderCostosFijos(); return; }
+  if(f==='proveedores'){
     if(state.selectedProveedorId) renderProveedorDetalle(state.selectedProveedorId);
     else renderProveedoresLista();
     return;
   }
+  document.getElementById('pagos-tipo-filter').innerHTML = PAGOS_TIPOS.map(([k,l])=>`<option value="${k}" ${state.pagosTipoFilter===k?'selected':''}>${l}</option>`).join('');
+  const opts = categoriaOptionsForPagosFilter();
+  const catEl = document.getElementById('pagos-cat-filter');
+  catEl.classList.toggle('hidden', !Object.keys(opts).length);
+  catEl.innerHTML = `<option value="todas">Todas las categorías</option>` + Object.entries(opts).map(([k,l])=>`<option value="${k}" ${state.pagosCategoriaFilter===k?'selected':''}>${l}</option>`).join('');
+  if(f==='apagar'){ renderPagosAPagar(); return; }
   const rows = pagosFiltrados();
+  document.getElementById('pagos-filtros-resumen').textContent = `${rows.length} gasto${rows.length===1?'':'s'}`;
   document.getElementById('pagos-body').innerHTML = rows.length ? rows.map(p=>{
     const {dot:estadoDot, txt:estadoTxt} = pagoEstadoInfo(pagoEstado(p));
     const action = accionesPagoHtml(p);
     const destino = p.obraId ? `<span class="link-btn" onclick="goToObra('${p.obraId}')"><span class="obra-code">${getObra(p.obraId)?.code||''}</span></span>` : destinoPagoTxt(p);
     const prov = getProveedor(p.proveedorId);
     const provTxt = prov ? `${prov.nombre}${p.numeroFactura?' · '+p.numeroFactura:''}` : '—';
-    const conceptoTxt = p.concepto + (p.origenFondo ? `<div class="sub" style="font-size:11px;color:var(--muted);margin-top:2px;">Origen: Fondo FIMA — ${fondoLabel[p.origenFondo]}</div>` : '');
+    const conceptoTxt = p.concepto + (p.origenFondo ? `<div class="sub" style="font-size:11px;color:var(--muted);margin-top:2px;">Pagado desde FIMA — ${fondoLabel[p.origenFondo]}</div>` : '');
     return `<tr><td>${destino}</td><td>${conceptoTxt}</td><td>${ocBadge(p.numeroOC)}</td><td>${provTxt}</td><td class="num">${fmt(p.monto)}</td><td class="num">${fmt(pagoSaldo(p))}</td><td class="mono">${fmtFecha(p.fechaPago)}</td><td><span class="estado-dot ${estadoDot}"></span>${estadoTxt}</td><td>${action}</td></tr>`;
-  }).join('') : `<tr class="empty-row"><td colspan="9">No hay pagos registrados</td></tr>`;
+  }).join('') : `<tr class="empty-row"><td colspan="9">No hay gastos con este filtro</td></tr>`;
 }
 // Links de acción de un gasto (Editar / Registrar pago / Revertir /
 // Eliminar) — los usan la tabla de Pagos, los gastos de una obra y el
@@ -5149,7 +5218,7 @@ function accionesPagoHtml(p){
   const est = pagoEstado(p);
   let action = (!ocLigadaAPago(p.id) && !p.origenFondo) ? `<span class="link-btn" onclick="openModalCompra(null,'${p.id}')">Editar</span>` : '';
   if(!action && p.origenFondo && !ocLigadaAPago(p.id) && !p.costoFijoId && !esAdelanto(p)) action = `<span class="link-btn" onclick="openModalCambiarTipoPago('${p.id}')">Cambiar tipo</span>`;
-  if(est!=='pagado') action += `${action?' · ':''}<span class="link-btn" onclick="openModalFinalizarPago('${p.id}')">Registrar pago →</span>`;
+  if(est!=='pagado') action += `${action?' · ':''}<span class="link-btn" onclick="openModalFinalizarPago('${p.id}')">Pagar</span>`;
   if(est==='pagado'||est==='parcial'||est==='programado') action += `${action?' · ':''}<span class="link-btn danger" onclick="revertirPago('${p.id}')">${est==='programado'?'Cancelar programado':'Revertir a pendiente'}</span>`;
   action += `${action?' · ':''}<span class="link-btn danger" onclick="eliminarGasto('${p.id}')">Eliminar</span>`;
   return action;
@@ -5489,10 +5558,10 @@ function openModalCeldaCostoFijo(clave, mes){
     <div class="section-title" style="margin:0 0 8px;"><h2 style="font-size:13.5px;">${ps.length?'Registrar otro pago':'Registrar pago'} de ${mesLabel(mes)}</h2></div>
     <div class="form-grid">
       <div class="field"><label>Monto ($)</label><input id="f-cf-pago-monto" class="mono-in" type="number" step="0.01" min="0" value="${r2(c.montoMensual||0)}"></div>
-      <div class="field"><label>Medio de pago</label><select id="f-forma" onchange="onMedioPagoChange()">${opcionesMedioPago(MEDIOS_PAGO, MEDIOS_PAGO.includes(c.formaPago)?c.formaPago:'A definir')}</select></div>
+      ${salidaFieldHtml(MEDIOS_PAGO.includes(c.formaPago)?c.formaPago:'A definir', 'costosFijos', {conADefinir:true})}
       <div class="field checkbox"><input type="checkbox" id="f-sinfecha" onchange="toggleFechaPago()"><label>Sin fecha de pago todavía</label></div>
       <div class="field" id="wrap-fecha"><label>Fecha de pago</label><input id="f-fechapago" type="date" value="${cfFechaSugerida(c, mes)}"></div>
-      <div class="field hidden" id="wrap-fondo"><label>Fondo que paga</label><select id="f-fondo">${fondoOptionsHTML('costosFijos')}</select></div>
+
     </div>
     <div class="modal-sub" style="margin-top:6px;">Con fecha de hoy o anterior queda pagado (descuenta caja o el fondo); con fecha futura queda "Programado" — igual que cualquier pago.</div>`;
   modalEl.innerHTML = `<h3>${titulo}</h3><div class="modal-sub">${mesLabel(mes)}</div>
@@ -5532,8 +5601,8 @@ function openModalPagoQuincena(mes, q){
     <div class="form-grid">
       <div class="field"><label>Monto ($)</label><input id="f-pq-monto" class="mono-in" type="number" step="0.01" min="0" value="${r2(p?p.monto:calc)}"></div>
       <div class="field"><label>Fecha de pago</label><input id="f-pq-fecha" type="date" value="${fechaDefault}"></div>
-      <div class="field"><label>Medio de pago</label><select id="f-forma" onchange="onMedioPagoChange()">${opcionesMedioPago(MEDIOS_PAGO_REALES, medio)}</select></div>
-      <div class="field hidden" id="wrap-fondo"><label>Fondo que paga</label><select id="f-fondo">${fondoOptionsHTML(p&&p.origenFondo?p.origenFondo:'jornales')}</select></div>
+      ${salidaFieldHtml(medio, p&&p.origenFondo?p.origenFondo:'jornales', {conADefinir:false})}
+
     </div>
     <div class="modal-sub" style="margin-top:6px;">Se registra como gasto fijo (Sueldo): con fecha de hoy o anterior queda <b>pagado</b> y descuenta la caja (o el fondo FIMA); con fecha futura queda <b>programado</b> y se descuenta solo cuando llega la fecha. Los adelantos ya se descontaron el día que se dieron.</div>
     <div class="modal-actions"><button class="btn btn-ghost" onclick="closeModal()">Cancelar</button>
@@ -5584,8 +5653,8 @@ function openModalPagoCarga(mes, k){
     <div class="form-grid">
       <div class="field"><label>Monto ($)</label><input id="f-pc-monto" class="mono-in" type="number" step="0.01" min="0" value="${r2(p?p.monto:calc)}"></div>
       <div class="field"><label>Fecha de pago</label><input id="f-pc-fecha" type="date" value="${p&&p.fechaPago?p.fechaPago:today()}"></div>
-      <div class="field"><label>Medio de pago</label><select id="f-forma" onchange="onMedioPagoChange()">${opcionesMedioPago(MEDIOS_PAGO_REALES, medio)}</select></div>
-      <div class="field hidden" id="wrap-fondo"><label>Fondo que paga</label><select id="f-fondo">${fondoOptionsHTML(p&&p.origenFondo?p.origenFondo:'jornales')}</select></div>
+      ${salidaFieldHtml(medio, p&&p.origenFondo?p.origenFondo:'jornales', {conADefinir:false})}
+
     </div>
     <div class="modal-sub" style="margin-top:6px;">Se registra como gasto fijo (Cargas sociales): con fecha de hoy o anterior queda <b>pagado</b>; con fecha futura, <b>programado</b>. El costo de cada obra ya incluye su parte según los días trabajados.</div>
     <div class="modal-actions"><button class="btn btn-ghost" onclick="closeModal()">Cancelar</button>
@@ -5872,7 +5941,7 @@ function imprimirPagosViernes(){
 }
 function imprimirPagos(){
   const rows = pagosFiltrados();
-  const filtroTxt = state.pagosFilter==='todos' ? 'Todos los pagos' : {obra:'Gastos de obra', variable:'Gastos variables', fijo:'Costos fijos', stock:'Compras de stock'}[state.pagosFilter];
+  const filtroTxt = (state.pagosFilter==='apagar' ? 'A pagar — ' : 'Historial — ') + PAGOS_TIPOS.find(t=>t[0]===state.pagosTipoFilter)[1];
   const catTxt = state.pagosCategoriaFilter!=='todas' ? categoriaOptionsForPagosFilter()[state.pagosCategoriaFilter] : null;
   const header = printHeaderHtml('PLANILLA DE PAGOS', filtroTxt, [
     catTxt?`Categoría: ${catTxt}`:null, `${rows.length} pago${rows.length===1?'':'s'}`,
@@ -5971,18 +6040,39 @@ function submitEditarProveedor(id){
 function openModalPagoProveedor(){
   const pr = getProveedor(state.selectedProveedorId); if(!pr) return;
   const deuda = proveedorDeuda(pr.id);
-  modalEl.innerHTML = `<h3>Registrar pago — ${pr.nombre}</h3><div class="modal-sub">Se aplica a las facturas más antiguas primero. Deuda total: ${fmt(deuda)}</div>
+  modalEl.innerHTML = `<h3>Pagar a ${pr.nombre}</h3><div class="modal-sub">Se aplica a las facturas más antiguas primero. Deuda total: ${fmt(deuda)}</div>
     <div class="form-grid">
       <div class="field span2"><label>Monto a pagar ($)</label><input id="f-monto" class="mono-in" type="number" step="0.01" value="${r2(deuda)}"></div>
-      <div class="field"><label>Medio de pago</label><select id="f-forma" onchange="onMedioPagoChange()">${opcionesMedioPago(MEDIOS_PAGO_REALES, MEDIOS_PAGO_REALES[0])}</select></div>
-      <div class="field hidden" id="wrap-fondo"><label>Fondo que paga</label><select id="f-fondo">${fondoOptionsHTML()}</select></div>
+      ${salidaFieldHtml(MEDIOS_PAGO_REALES[0], null, {conADefinir:false})}
+
       <div class="field span2"><label>Fecha</label><input id="f-fecha" type="date" value="${today()}"></div>
     </div>
     <div class="modal-actions"><button class="btn btn-ghost" onclick="closeModal()">Cancelar</button><button class="btn btn-primary" onclick="submitPagoProveedor('${pr.id}')">Registrar</button></div>`;
   overlay.classList.add('open');
   onMedioPagoChange();
 }
+// Un solo selector "Sale de" en todos los formularios de pago: bancos,
+// efectivo y cada fondo FIMA en la misma lista (antes eran dos campos:
+// medio de pago y, si era FIMA, el fondo). Por dentro se sigue guardando
+// igual — medio de pago (+ fondo si es FIMA): el selector completa los
+// campos ocultos #f-forma y #f-fondo que leen los formularios.
+const salidaTxt = (m)=> m==='A definir' ? 'A definir' : (m.startsWith('Transferencia ') && BANCOS.includes(m.slice(14)) ? 'Banco '+m.slice(14) : medioPagoTxt(m));
+function salidaFieldHtml(forma, fondo, opts={}){
+  const lista = [...(opts.conADefinir?['A definir']:[]), ...BANCOS.map(b=>'Transferencia '+b), 'Efectivo'];
+  const val = forma==='FIMA' ? 'FIMA|'+(fondo||'') : (forma||lista[0]);
+  let h = lista.map(m=>`<option value="${m}" ${val===m?'selected':''}>${salidaTxt(m)}</option>`).join('');
+  if(forma && forma!=='FIMA' && !lista.includes(forma)) h += `<option value="${forma}" selected>${medioPagoTxt(forma)}</option>`;
+  if(forma==='FIMA' && !fondoLabel[fondo]) h += `<option value="FIMA|" selected>FIMA (sin fondo)</option>`;
+  h += Object.entries(fondoLabel).map(([k,l])=>`<option value="FIMA|${k}" ${val==='FIMA|'+k?'selected':''}>FIMA · ${l}</option>`).join('');
+  return `<div class="field" id="${opts.wrapId||'wrap-forma'}"><label>${opts.label||'Sale de'}</label><select id="f-salida" onchange="onMedioPagoChange()">${h}</select><input type="hidden" id="f-forma"><input type="hidden" id="f-fondo"></div>`;
+}
 function onMedioPagoChange(){
+  const sal = document.getElementById('f-salida');
+  if(sal){
+    const [forma, fondo] = sal.value.startsWith('FIMA|') ? ['FIMA', sal.value.slice(5)||null] : [sal.value, null];
+    document.getElementById('f-forma').value = forma;
+    document.getElementById('f-fondo').value = fondo||'';
+  }
   const sel = document.getElementById('f-forma'); if(!sel) return;
   const wrap = document.getElementById('wrap-fondo'); if(!wrap) return;
   wrap.classList.toggle('hidden', sel.value!=='FIMA');
@@ -6087,8 +6177,10 @@ function openModalCompra(preselectObraId, editId, preselectTipo){
   const obraIdActual = editing ? editing.obraId : preselectObraId;
   const tipoActual = editing ? editing.tipo : (preselectObraId ? 'obra' : (preselectTipo || 'fijo'));
   const medioActual = editing ? editing.formaPago : 'A definir';
+  // Los datos menos usados van plegados; se abren solos si el gasto ya tiene alguno.
+  const masAbierto = !!editing && ((+editing.cantidad||1)!==1 || +editing.percepcionIva>0 || +editing.percepcionIibb>0 || +editing.percepcionGanancias>0 || !!editing.numeroOC);
   modalEl.innerHTML = `
-    <h3>${editing?'Editar gasto':'Registrar compra / gasto'}</h3><div class="modal-sub">Gasto fijo del negocio o vinculado a una obra</div>
+    <h3>${editing?'Editar gasto':'Cargar gasto / factura'}</h3><div class="modal-sub">${editing?'':'Lo que se debe (de una obra, fijo o variable). Se paga cuando llega la fecha, o desde Pagos → A pagar.'}</div>
     <div class="form-grid">
       <div class="field"><label>Tipo</label><select id="f-tipo" onchange="onTipoPagoChange()"><option value="obra" ${tipoActual==='obra'?'selected':''}>Gasto de obra</option><option value="fijo" ${tipoActual==='fijo'?'selected':''}>Gasto fijo</option><option value="variable" ${tipoActual==='variable'?'selected':''}>Gasto variable</option>${tipoActual==='stock'?'<option value="stock" selected>Reposición de stock</option>':''}</select></div>
       <div class="field" id="wrap-obra"><label>Obra</label>${comboHTML('f-obra', opcionesObras(), obraIdActual, {placeholder:'Tipeá código o cliente…'})}</div>
@@ -6098,22 +6190,28 @@ function openModalCompra(preselectObraId, editId, preselectTipo){
       <div class="field span2" id="wrap-detalle"><label>Detalle</label><input id="f-concepto" placeholder="Ej: Lana de vidrio 50mm" value="${editing?editing.concepto:''}"></div>
       <div class="field" id="wrap-proveedor"><label>Proveedor</label><select id="f-proveedor" onchange="onProveedorSelectChange(this)">${proveedorOptionsHTML(editing?editing.proveedorId:null)}</select></div>
       <div class="field" id="wrap-factura"><label>Nº remito / factura</label><input id="f-factura" placeholder="Ej: 0001-00004521" value="${editing&&editing.numeroFactura?editing.numeroFactura:''}"></div>
-      <div class="field" id="wrap-fecha-factura"><label>Fecha de factura (para IVA)</label><input id="f-fecha-factura" type="date" value="${editing?editing.fechaFactura:today()}"></div>
-      <div class="field" id="wrap-numero-oc"><label>Nº de OC (opcional)</label><input id="f-numero-oc" placeholder="Ej: OC de otro sistema" value="${editing&&editing.numeroOC?editing.numeroOC:''}"></div>
       <div class="field span2 hidden" id="wrap-proveedor-nuevo"><label>Nombre del nuevo proveedor</label><input id="f-proveedor-nuevo" placeholder="Nombre"></div>
-      <div class="field"><label>Cantidad</label><input id="f-cantidad" class="mono-in" type="number" step="0.01" value="${editing?editing.cantidad:1}" oninput="previewCompraMonto()"></div>
-      <div class="field" id="wrap-unitario"><label>Precio unitario ($)</label><input id="f-unitario" class="mono-in" type="number" step="0.01" value="${editing?editing.unitario:0}" oninput="previewCompraMonto()"></div>
-      <div class="field checkbox span2" id="wrap-iva"><input type="checkbox" id="f-iva" onchange="previewCompraMonto()" ${editing&&editing.ivaAplica?'checked':''}><label>Aplica IVA (21%)</label></div>
-      <div class="field" id="wrap-percep-iva"><label>Percepción de IVA en la factura ($)</label><input id="f-percep-iva" class="mono-in" type="number" step="0.01" min="0" value="${editing?(+editing.percepcionIva||0):0}" oninput="previewCompraMonto()"></div>
-      <div class="field" id="wrap-percep-iibb"><label>Percepción de IIBB en la factura ($)</label><input id="f-percep-iibb" class="mono-in" type="number" step="0.01" min="0" value="${editing?(+editing.percepcionIibb||0):0}" oninput="previewCompraMonto()"></div>
-      <div class="field" id="wrap-percep-gan"><label>Percepción de Ganancias en la factura ($)</label><input id="f-percep-gan" class="mono-in" type="number" step="0.01" min="0" value="${editing?(+editing.percepcionGanancias||0):0}" oninput="previewCompraMonto()"></div>
-      <div class="field" id="wrap-forma"><label>Medio de pago</label><select id="f-forma" onchange="onMedioPagoChange()">${opcionesMedioPago(MEDIOS_PAGO, medioActual||'A definir')}</select></div>
+      <div class="field" id="wrap-unitario"><label>Importe sin IVA ($)</label><input id="f-unitario" class="mono-in" type="number" step="0.01" value="${editing?editing.unitario:0}" oninput="previewCompraMonto()"></div>
+      <div class="field checkbox" id="wrap-iva"><input type="checkbox" id="f-iva" onchange="previewCompraMonto()" ${editing&&editing.ivaAplica?'checked':''}><label>La factura tiene IVA (21%)</label></div>
+    </div>
+    <details class="mas-datos" id="wrap-mas" ${masAbierto?'open':''}><summary>+ Más datos de la factura <span>(cantidad, fecha de factura, percepciones, Nº de OC)</span></summary>
+    <div class="form-grid">
+      <div class="field" id="wrap-cantidad"><label>Cantidad <span class="lbl-sub">(si el importe es por unidad)</span></label><input id="f-cantidad" class="mono-in" type="number" step="0.01" value="${editing?editing.cantidad:1}" oninput="previewCompraMonto()"></div>
+      <div class="field" id="wrap-fecha-factura"><label>Fecha de factura (para IVA)</label><input id="f-fecha-factura" type="date" value="${editing?editing.fechaFactura:today()}"></div>
+      <div class="field" id="wrap-percep-iva"><label>Percepción de IVA ($)</label><input id="f-percep-iva" class="mono-in" type="number" step="0.01" min="0" value="${editing?(+editing.percepcionIva||0):0}" oninput="previewCompraMonto()"></div>
+      <div class="field" id="wrap-percep-iibb"><label>Percepción de IIBB ($)</label><input id="f-percep-iibb" class="mono-in" type="number" step="0.01" min="0" value="${editing?(+editing.percepcionIibb||0):0}" oninput="previewCompraMonto()"></div>
+      <div class="field" id="wrap-percep-gan"><label>Percepción de Ganancias ($)</label><input id="f-percep-gan" class="mono-in" type="number" step="0.01" min="0" value="${editing?(+editing.percepcionGanancias||0):0}" oninput="previewCompraMonto()"></div>
+      <div class="field" id="wrap-numero-oc"><label>Nº de OC (opcional)</label><input id="f-numero-oc" placeholder="Ej: OC de otro sistema" value="${editing&&editing.numeroOC?editing.numeroOC:''}"></div>
+    </div>
+    </details>
+    <div class="section-title" id="wrap-pago-titulo" style="margin:14px 0 6px;"><h2 style="font-size:13px;">¿Cuándo y de dónde se paga?</h2></div>
+    <div class="form-grid">
       <div class="field checkbox" id="wrap-sinfecha"><input type="checkbox" id="f-sinfecha" ${(!editing||!editing.fechaPago)?'checked':''} onchange="toggleFechaPago()"><label>Sin fecha de pago todavía</label></div>
       <div class="field ${(!editing||!editing.fechaPago)?'hidden':''}" id="wrap-fecha"><label>Fecha de pago</label><input id="f-fechapago" type="date" value="${editing&&editing.fechaPago?editing.fechaPago:''}"></div>
-      <div class="field hidden" id="wrap-fondo"><label>Fondo que paga</label><select id="f-fondo">${fondoOptionsHTML(editing?editing.origenFondo:null)}</select></div>
+      ${salidaFieldHtml(medioActual||'A definir', editing?editing.origenFondo:null, {conADefinir:true})}
     </div>
     <div class="modal-preview" style="background:var(--teal-soft);border-radius:10px;padding:12px 14px;margin-top:12px;font-size:13px;color:var(--teal-deep);font-family:'Montserrat',sans-serif;" id="compra-preview">Monto: $ 0</div>
-    <div class="modal-actions"><button class="btn btn-ghost" onclick="closeModal()">Cancelar</button><button class="btn btn-primary" onclick="submitCompra('${editId||''}')">${editing?'Guardar cambios':'Registrar'}</button></div>`;
+    <div class="modal-actions"><button class="btn btn-ghost" onclick="closeModal()">Cancelar</button><button class="btn btn-primary" onclick="submitCompra('${editId||''}')">${editing?'Guardar cambios':'Cargar gasto'}</button></div>`;
   overlay.classList.add('open');
   syncCompraTipoVisibility(); previewCompraMonto(); onMedioPagoChange();
 }
@@ -6139,7 +6237,11 @@ function onCategoriaChange(){
 }
 function onUsoStockChange(){
   const usoStock = document.getElementById('f-usostock').checked;
-  ['wrap-unitario','wrap-iva','wrap-percep-iva','wrap-percep-iibb','wrap-percep-gan','wrap-forma','wrap-sinfecha','wrap-proveedor','wrap-factura','wrap-fecha-factura','wrap-numero-oc'].forEach(id=>document.getElementById(id).classList.toggle('hidden', usoStock));
+  ['wrap-unitario','wrap-iva','wrap-percep-iva','wrap-percep-iibb','wrap-percep-gan','wrap-forma','wrap-sinfecha','wrap-proveedor','wrap-factura','wrap-fecha-factura','wrap-numero-oc','wrap-pago-titulo'].forEach(id=>document.getElementById(id).classList.toggle('hidden', usoStock));
+  // Usar de stock: solo hace falta la cantidad (que está entre los datos plegados).
+  const mas = document.getElementById('wrap-mas');
+  if(usoStock) mas.open = true;
+  mas.classList.toggle('solo-cantidad', usoStock);
   document.getElementById('wrap-fecha').classList.toggle('hidden', usoStock || document.getElementById('f-sinfecha').checked);
   document.getElementById('wrap-proveedor-nuevo').classList.toggle('hidden', usoStock || document.getElementById('f-proveedor').value!=='__nuevo__');
   document.getElementById('wrap-stock-material').classList.toggle('hidden', !usoStock);
@@ -6258,15 +6360,15 @@ function openModalFinalizarPago(pagoId){
   const p = state.pagos.find(x=>x.id===pagoId);
   const saldo = pagoSaldo(p);
   const medioActual = MEDIOS_PAGO_REALES.includes(p.formaPago) ? p.formaPago : MEDIOS_PAGO_REALES[0];
-  modalEl.innerHTML = `<h3>Registrar pago</h3><div class="modal-sub">${p.concepto} · Total ${fmt(p.monto)} · Saldo pendiente ${fmt(saldo)}</div>
+  modalEl.innerHTML = `<h3>Pagar</h3><div class="modal-sub">${p.concepto} · Total ${fmt(p.monto)} · Saldo pendiente ${fmt(saldo)}</div>
     <div class="form-grid">
       <div class="field span2"><label>Monto a pagar ($)</label><input id="f-monto" class="mono-in" type="number" step="0.01" value="${r2(saldo)}"></div>
-      <div class="field"><label>Medio de pago</label><select id="f-forma" onchange="onMedioPagoChange()">${opcionesMedioPago(MEDIOS_PAGO_REALES, medioActual)}</select></div>
+      ${salidaFieldHtml(medioActual, p.origenFondo, {conADefinir:false})}
       <div class="field"><label>Fecha de pago</label><input id="f-fecha" type="date" value="${p.fechaPago||today()}"></div>
-      <div class="field span2 hidden" id="wrap-fondo"><label>Fondo que paga</label><select id="f-fondo">${fondoOptionsHTML()}</select></div>
+
     </div>
     <div class="modal-sub" style="margin-top:6px;">Si la fecha es futura (ej: un cheque diferido), queda "Programado": no se descuenta la plata todavía, recién se aplica sola cuando llegue esa fecha.</div>
-    <div class="modal-actions"><button class="btn btn-ghost" onclick="closeModal()">Cancelar</button><button class="btn btn-primary" onclick="submitFinalizarPago('${pagoId}')">Registrar pago</button></div>`;
+    <div class="modal-actions"><button class="btn btn-ghost" onclick="closeModal()">Cancelar</button><button class="btn btn-primary" onclick="submitFinalizarPago('${pagoId}')">Pagar</button></div>`;
   overlay.classList.add('open');
   onMedioPagoChange();
 }
@@ -7289,10 +7391,10 @@ function registrarServiceWorker(){
    y el CSS de @media (max-width:860px) hace el resto. En la computadora no
    cambia nada. Se re-etiqueta sola cada vez que una tabla se vuelve a
    dibujar. */
-const TABLAS_CARDS = ['obras-dashboard-body','vencimientos-body','obra-lista-body','movimientos-fima-body','ordenes-body','pagos-body','pagos-fima-body','proveedores-body','proveedor-detalle-body','stock-body','stock-mov-body','res-ingresos-body','res-egresos-body','res-fima-body','res-pendientes-body','res-cobros-pendientes-body','iva-debito-body','iva-credito-body'];
+const TABLAS_CARDS = ['obras-dashboard-body','vencimientos-body','obra-lista-body','movimientos-fima-body','ordenes-body','pagos-body','proveedores-body','proveedor-detalle-body','stock-body','stock-mov-body','res-ingresos-body','res-egresos-body','res-fima-body','res-pendientes-body','res-cobros-pendientes-body','iva-debito-body','iva-credito-body'];
 function prepararTablasCards(){
-  TABLAS_CARDS.forEach(id=>{
-    const tb = document.getElementById(id); if(!tb) return;
+  [...TABLAS_CARDS.map(id=>document.getElementById(id)), ...document.querySelectorAll('tbody.apagar-body')].forEach(tb=>{
+    if(!tb) return;
     const t = tb.closest('table'); if(!t) return;
     if(!t.classList.contains('tabla-cards')){
       t.classList.add('tabla-cards');

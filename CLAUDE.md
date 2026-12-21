@@ -1876,3 +1876,40 @@ principio de `backend-AppsScript.gs`).
     dos obras, costo de mano de obra, estado de resultados, Planilla y PDF,
     filas de Costos fijos, registro y quita del pago, Resultados y otra
     pestaña. Las demás suites siguen pasando (ajustadas a los medios nuevos).
+- **Cambio (21/12): Pagos reorganizado para el tesorero.** A pedido del
+  dueño ("al tesorero le cuesta entender qué tipo de pago está en cada
+  lugar"), después de una revisión general de la app:
+  - **Nombres claros:** "Cargar gasto" es registrar lo que se debe (una
+    factura, un gasto); "Pagar" es la salida de la plata (antes "Registrar
+    pago →"); "Pagar al proveedor" en el detalle de proveedor.
+  - **Pestañas:** A pagar (por defecto) · Pagos del viernes · Historial ·
+    Costos fijos (grilla) · Proveedores. En A pagar e Historial hay filtros
+    por tipo (`pagosTipoFilter`: gastos de obra, costos fijos, gastos
+    variables / otros, compras de stock) y por categoría. "+ Cargar gasto"
+    abre el formulario del tipo filtrado. La lista de "Ingresos a FIMA" se
+    sacó de Pagos (está en FIMA → Movimientos).
+  - **A pagar** (`renderPagosAPagar`): todo lo que tiene saldo, agrupado en
+    Vencidos sin pagar · Este viernes · Próximos viernes · Sin fecha de pago
+    (`grupoAPagar`), con subtotal por grupo, de dónde sale y botones Pagar,
+    "Pasar al viernes dd/mm" (`programarParaViernes`: le pone la fecha de
+    ese viernes y lo deja programado) y Editar.
+  - **"Sale de" en un solo selector** (`salidaFieldHtml`): A definir, Banco
+    Galicia, Banco BBVA, Efectivo y cada fondo FIMA (`FIMA|<fondo>`), en
+    vez de medio + fondo por separado. Escribe en los mismos campos ocultos
+    `f-forma` / `f-fondo`, así que el guardado no cambió. Lo usan Cargar
+    gasto, Pagar, Pagar al proveedor, compra de stock, OC comprada, celdas
+    de Costos fijos, quincenas, cargas sociales y adelantos.
+  - **Formulario corto de Cargar gasto:** tipo, obra, categoría, detalle,
+    proveedor, factura, importe sin IVA y "La factura tiene IVA"; lo demás
+    (cantidad, fecha de factura, percepciones, Nº de OC) queda plegado en
+    "+ Más datos de la factura" (se abre solo al editar un gasto que los
+    tenga). Arreglado el desborde del formulario (campos más anchos que el
+    recuadro).
+  - **Pendiente (acordado con el dueño):** saldos por cuenta (Galicia, BBVA,
+    efectivo) — hoy la caja sigue siendo un solo número.
+  - Sin backend ni cambios al guardado.
+  - Probado (`tests/sincronizacion/tesorero-tests.js`, 28 pruebas):
+    pestañas, grupos de A pagar, filtros, pasar al viernes, pagar desde BBVA
+    y desde FIMA Obras, historial, PDF, formulario corto sin desborde, uso
+    de stock, 390px. Las demás suites siguen pasando (ajustadas al selector
+    "Sale de" y a las pestañas nuevas).
