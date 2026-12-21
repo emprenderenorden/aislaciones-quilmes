@@ -30,7 +30,7 @@ const esperarGuardado=async p=>{ await p.waitForTimeout(1200); await p.waitForFu
     const A=await tab(b);
     await A.evaluate((F)=>{
       state.proveedores.push({id:'prA',nombre:'Edenor'},{id:'prB',nombre:'Corralón Quilmes'});
-      const pg=(id,o)=>({id,tipo:'obra',obraId:'ob1',categoria:'materiaPrima',concepto:id,cantidad:1,unitario:o.monto,ivaAplica:false,proveedorId:'prB',numeroFactura:null,fechaFactura:'2026-12-01',formaPago:'Transferencia',fechaPago:null,numeroOC:null,origenFondo:null,pagosRealizados:[],...o});
+      const pg=(id,o)=>({id,tipo:'obra',obraId:'ob1',categoria:'materiaPrima',concepto:id,cantidad:1,unitario:o.monto,ivaAplica:false,proveedorId:'prB',numeroFactura:null,fechaFactura:'2026-12-01',formaPago:'Transferencia Galicia',fechaPago:null,numeroOC:null,origenFondo:null,pagosRealizados:[],...o});
       state.pagos.push(
         pg('luz',{tipo:'fijo',obraId:null,categoria:'servicios',proveedorId:'prA',concepto:'Luz galpón',monto:1000,fechaPago:F}),
         pg('perfiles',{concepto:'Perfiles',monto:500,fechaPago:F,formaPago:'Efectivo',numeroFactura:'0001-1',pagosRealizados:[{fecha:F,monto:500,fondo:null,formaPago:'Efectivo',aplicado:false}]}),
@@ -66,15 +66,15 @@ const esperarGuardado=async p=>{ await p.waitForTimeout(1200); await p.waitForFu
     txt=await A.textContent('#pv-hoja');
     ok(/Placas/.test(txt)&&/OC 77/.test(txt)&&/OC sin comprar/.test(txt), 'una OC sin comprar tildada entra con su número');
     // Cuenta libre con nombre
-    await A.fill('#pv-saldos .pv-saldo.libre input >> nth=0','Banco Galicia');
-    ok(/Banco Galicia/.test(await A.textContent('#pv-hoja')), 'cuenta libre con nombre');
+    await A.fill('#pv-saldos .pv-saldo.libre input >> nth=0','Caja chica');
+    ok(/Caja chica/.test(await A.textContent('#pv-hoja')), 'cuenta libre con nombre');
     // PDF
     await A.evaluate(()=>imprimirPagosViernes());
     const pdf=await A.evaluate(()=>window.__impreso);
     ok(/viernes 8 de enero de 2027/.test(pdf)&&/Saldos al iniciar el día/.test(pdf)&&/Saldos al final del día/.test(pdf)&&/Tesorería/.test(pdf)&&!/Sin fecha<|Vencido/.test(pdf), 'PDF de un solo día con saldos, pagos y firmas');
     // Los saldos no se guardan en la planilla
     const st=await dump();
-    ok(!JSON.stringify(st).includes('Banco Galicia'), 'los saldos y cuentas libres no se guardan');
+    ok(!JSON.stringify(st).includes('Caja chica'), 'los saldos y cuentas libres no se guardan');
     ok((st.pagos||[]).find(p=>p.id==='jueves')?.fechaPago===F, 'la fecha editada quedó guardada');
     // Otra pestaña (recarga) también lo ve
     const B=await tab(b);

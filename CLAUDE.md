@@ -1828,3 +1828,51 @@ principio de `backend-AppsScript.gs`).
     refrescarse la pantalla; un gasto editado con esa fecha aparece (y
     sigue al recargar en otra pestaña); OC tildada; cuenta libre; PDF;
     los saldos no llegan a la planilla; a 390px sin desborde.
+- **Nuevo (21/12): bancos en los pagos y cargas sociales (F931 + fondo de
+  desempleo) por trabajador.** Aprobado por el dueño sobre una propuesta:
+  - **Bancos:** el medio "Transferencia" pasó a ser **Transferencia Galicia**
+    / **Transferencia BBVA** (`BANCOS`, `MEDIOS_PAGO`, mismo campo
+    `formaPago`, sin redeploy). **eCheq se sacó** como medio (sale del saldo
+    de esas mismas cuentas). Los pagos viejos con "Transferencia" o "eCheq"
+    sin banco no se tocan: en los formularios aparecen como "(sin banco)"
+    (`opcionesMedioPago` agrega el valor viejo para que editar el gasto sin
+    tocar el medio no lo cambie ni arme un compromiso de pago) y en la hoja
+    del viernes van a "Banco sin especificar". Cobros sin cambios.
+  - **Pagos del viernes:** cuentas Banco Galicia, Banco BBVA, Efectivo, los
+    fondos FIMA y las 2 libres. Para que quien paga no tenga que entrar a
+    cada gasto, en pantalla (no en el PDF) la columna "Sale de" es un
+    selector que guarda la cuenta en el pago (`pvSetCuenta`), con la
+    sugerencia "<cuenta>, como la última vez" según el proveedor
+    (`pvUltimaCuentaProveedor`), y "✓ Marcar pagado" (`pvMarcarPagado`) para
+    un pendiente o programado de ese día si la fecha ya llegó (descuenta caja
+    o fondo como "Registrar pago →"). Un pago ya hecho solo cambia entre
+    bancos y efectivo (salen de la misma caja, no se mueve plata); si salió
+    de FIMA o hay que pasarlo a FIMA, se corrige desde el gasto.
+  - **F931 y fondo de desempleo:** en Editar trabajador (solo mensuales, en
+    blanco) dos montos **mensuales** (`valores.f931`,
+    `valores.fondoDesempleo`, dentro de `configJSON` — sin redeploy). A cada
+    obra se le imputa monto × días trabajados en esa obra ÷ días trabajados
+    en todas las obras ese mes (`obraCargasSocialesReal`); suma al costo real
+    de Mano de obra, y el estado de resultados de la obra muestra la línea
+    "incluye cargas sociales" contra las "Cargas sociales" del presupuesto. Un
+    mes sin días en obras no se imputa a ninguna: queda como gasto general.
+  - **Planilla de Pagos** (pantalla y PDF): sección "Cargas sociales a
+    apartar" (F931 y fondo de la obra), que suma al total a apartar — la
+    Diferencia sigue siendo solo lo de jornales.
+  - **Costos fijos:** grupo "Cargas sociales (F931 / fondo de desempleo)"
+    con dos filas automáticas con el total calculado del mes; al tocarlas se
+    registra el gasto fijo (`categoria:'cargasSociales'`, `costoFijoId:
+    'cargas-f931'|'cargas-fondoDesempleo'` + `periodo`, en `vinculoJSON`),
+    igual que las quincenas (`openModalPagoCarga`). En Resultados cuenta con
+    los sueldos ("Sueldos, jornales y cargas sociales"). Ojo: no cargarlas
+    además como gasto fijo a mano. Cambiar el monto de una persona recalcula
+    lo que se muestra de meses anteriores; lo ya registrado no cambia.
+  - Probado (`tests/sincronizacion/bancos-cargas-tests.js`, 34 pruebas):
+    opciones de medio, cuentas de la hoja, sugerencia, elegir cuenta y
+    marcar pagado (caja y registro), cambio de cuenta de un pago ya hecho
+    sin mover plata, FIMA no editable, saldos por banco, PDF sin selectores,
+    gasto viejo con eCheq que no cambia al editar, 390px; F931/fondo en el
+    formulario (ocultos para por día) y guardados, reparto 15/5 días entre
+    dos obras, costo de mano de obra, estado de resultados, Planilla y PDF,
+    filas de Costos fijos, registro y quita del pago, Resultados y otra
+    pestaña. Las demás suites siguen pasando (ajustadas a los medios nuevos).

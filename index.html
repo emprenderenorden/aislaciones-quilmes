@@ -388,6 +388,7 @@
   tr.pv-prov td{background:#fafbfb;} tr.pv-item td:first-child{padding-left:20px;}
   tr.pv-tot td{font-weight:700;border-top:2px solid var(--ink);}
   .pv-total{display:flex;justify-content:space-between;font-family:'Montserrat',sans-serif;font-weight:700;border-top:2px solid var(--ink);margin-top:8px;padding-top:6px;}
+  .pv-sel{width:100%;max-width:100%;font-size:12px;padding:3px 4px;border:1px solid var(--line);border-radius:6px;background:var(--surface,#fff);color:inherit;}
   .pv-linea{display:inline-block;min-width:110px;border-bottom:1px solid var(--muted-2);height:13px;} .pv-linea.larga{min-width:190px;}
   .pv-neg{color:var(--bad);} .pv-nota{font-size:11px;color:var(--muted);font-style:italic;margin-top:8px;} .pv-vacio{color:var(--muted);font-size:13px;}
 </style>
@@ -941,7 +942,7 @@ const catLabel = {materiaPrima:'Materiales', manoObra:'Mano de obra', logistica:
 // pagoIva / pagoIibb / pagoGanancias: lo que se le paga a la AFIP/ARBA por
 // esos impuestos. Salen en el flujo de fondos pero NO en el estado de
 // resultados (el IVA no es costo; IIBB y Ganancias ya están calculados ahí).
-const catFijaLabel = {sueldo:'Sueldo', alquiler:'Alquiler', seguros:'Seguros', impuestos:'Otros impuestos y tasas', servicios:'Servicios (luz/gas/agua/internet)', mantenimiento:'Mantenimiento', otros:'Otros', pagoIva:'Pago de IVA (AFIP)', pagoIibb:'Pago de IIBB (ARBA)', pagoGanancias:'Pago de Ganancias / anticipos'};
+const catFijaLabel = {sueldo:'Sueldo', cargasSociales:'Cargas sociales (F931 / fondo de desempleo)', alquiler:'Alquiler', seguros:'Seguros', impuestos:'Otros impuestos y tasas', servicios:'Servicios (luz/gas/agua/internet)', mantenimiento:'Mantenimiento', otros:'Otros', pagoIva:'Pago de IVA (AFIP)', pagoIibb:'Pago de IIBB (ARBA)', pagoGanancias:'Pago de Ganancias / anticipos'};
 // Gastos variables del negocio: no son de una obra ni se pagan todos los
 // meses (pagos con tipo:'variable').
 const catVariableLabel = {herramientas:'Herramientas y equipos', vehiculos:'Vehículos y combustible', mantenimiento:'Mantenimiento y reparaciones', viaticos:'Viáticos y comidas', honorarios:'Honorarios', publicidad:'Publicidad', comisiones:'Comisiones', otros:'Otros'};
@@ -1185,6 +1186,24 @@ function sueldoDiarioTrabajador(trabajador, yyyyMM){
   const habiles = diasHabilesDelMes(yyyyMM);
   return habiles>0 ? (trabajador.sueldoMensual||0)/habiles : 0;
 }
+// Cargas sociales del personal en blanco (mensual): F931 y fondo de
+// desempleo, como montos MENSUALES por persona (valores.f931 /
+// valores.fondoDesempleo, dentro del mismo configJSON — sin redeploy).
+// A cada obra se le imputa la parte proporcional a los días que esa persona
+// trabajó en ella ese mes (obraCargasSocialesReal). Un mes sin días en obras
+// no se imputa a ninguna: queda como gasto general cuando se paga (Costos
+// fijos → filas F931 / Fondo de desempleo).
+const CARGAS_SOCIALES = [['f931','F931 (cargas sociales)'],['fondoDesempleo','Fondo de desempleo']];
+function cargasSocialesTrabajador(t){
+  const v = (t && !esPorDia(t) && t.valores) || {};
+  return {f931:+v.f931||0, fondoDesempleo:+v.fondoDesempleo||0};
+}
+function cargasSocialesMes(){
+  const r = {f931:0, fondoDesempleo:0};
+  state.trabajadores.forEach(t=>{ const c = cargasSocialesTrabajador(t); r.f931 += c.f931; r.fondoDesempleo += c.fondoDesempleo; });
+  return r;
+}
+const hayCargasSociales = ()=> state.trabajadores.some(t=>{ const c = cargasSocialesTrabajador(t); return c.f931>0 || c.fondoDesempleo>0; });
 function mondayOf(iso){
   const d = new Date(iso+'T00:00:00');
   if(isNaN(d.getTime())) return today();
@@ -1861,7 +1880,7 @@ function aplicarCompromisoDePago(p, fechaPago, formaPago, fondo){
     }
   }
 }
-const obraManoObraReal = (o)=> (o.real.manoObra||0) + obraJornalesCostoReal(o);
+const obraManoObraReal = (o)=> (o.real.manoObra||0) + obraJornalesCostoReal(o) + obraCargasSocialesReal(o).total;
 const obraRealTotal = (o)=> o.real.materiaPrima+obraManoObraReal(o)+o.real.logistica+o.real.estadia+o.real.otros;
 const obraPresTotal = (o)=> o.presupuesto.materiaPrima+o.presupuesto.manoObra+o.presupuesto.logistica+o.presupuesto.estadia;
 // Una obra que nunca pasó por el armador de presupuesto (o que se armó
@@ -2101,6 +2120,7 @@ function obraEstadoResultados(o){
     debCred: baseImp*(1+ivaPct/100)*((pd.debCredPct||0)/100),
     comision: pr.comisionVendedor||0,
     gananciaNeta: pr.gananciaNeta ?? ((pr.beneficio||0)-(pr.descuento||0)),
+    cargasSociales: +pd.cargasSociales||0,
   };
   pres.costosTotal = obraPresTotal(o);
   pres.margen = pres.ventas - pres.costosTotal;
@@ -2113,7 +2133,7 @@ function obraEstadoResultados(o){
   pres.ivaDebito = pr.iva ?? (pres.ventasTotales - pres.ventas);
   return { ivaPct, cancelado, ventasTotales:cancelado, ivaDebito:cancelado-ventas, ventas, facturadoSinIvaReal:ventas, costos, costosTotal, costoRealSinIva:costosTotal, margen,
     iibb:iibbR.monto, iibbInfo:iibbR, debCred:debCredR.monto, debCredInfo:debCredR,
-    comisionVendedor, comisionEditada:!!co, gananciaNeta, ivaCredito:obraIvaCredito(o), pres,
+    comisionVendedor, comisionEditada:!!co, gananciaNeta, ivaCredito:obraIvaCredito(o), pres, cargasSociales:obraCargasSocialesReal(o),
     socio1Nombre, socio1Pct, socio1Monto, socio2Nombre, socio2Pct, socio2Monto, aqPct, aqMonto };
 }
 // Compatibilidad: la Planilla de Pagos y otros lugares usan este nombre.
@@ -2196,12 +2216,15 @@ function obraPlanillaPagos(o){
   // plata que ya no está disponible.
   const disponible = cobrado - yaPagadoTotal - debCred;
   const comisionesTotal = dist.comisionVendedor + dist.gananciaNeta;
-  const totalApartar = iva + iibb + pendientesTotal + materialesTotal + comisionesTotal;
+  // F931 y fondo de desempleo: lo que le toca a esta obra (están en el costo
+  // de Mano de obra pero se pagan aparte, una vez por mes, desde Costos fijos).
+  const cargas = dist.cargasSociales;
+  const totalApartar = iva + iibb + pendientesTotal + materialesTotal + cargas.total + comisionesTotal;
   const diferencia = disponible - totalApartar;
   const percGanancias = cuadro.percGanancias;
   const ganACuenta = retGanancias + percGanancias;
   const paraJornales = diferencia + ganACuenta;
-  return { iva, iibb, debCred, retGanancias, percGanancias, ganACuenta, paraJornales, cuadro, materiales, materialesTotal, dist, comisionesTotal, yaPagado, yaPagadoTotal, pendientes, pendientesTotal, cobrado, disponible, totalApartar, diferencia };
+  return { iva, iibb, debCred, retGanancias, percGanancias, ganACuenta, paraJornales, cuadro, cargas, materiales, materialesTotal, dist, comisionesTotal, yaPagado, yaPagadoTotal, pendientes, pendientesTotal, cobrado, disponible, totalApartar, diferencia };
 }
 function renderObraPlanillaPagosCard(o){
   const p = obraPlanillaPagos(o);
@@ -2233,6 +2256,10 @@ function renderObraPlanillaPagosCard(o){
         ${p.materiales.length ? p.materiales.map(filaMaterial).join('') : '<tr class="empty-row"><td colspan="2">Sin materiales de stock consumidos en esta obra</td></tr>'}
         <tr><td>Total</td><td class="num">${fmt(p.materialesTotal)}</td></tr>
         ${notaRow('Conseguir el mejor precio')}
+        ${p.cargas.total>=MEDIO_CENTAVO ? `${seccionRow('Cargas sociales a apartar')}
+        <tr><td>F931 (cargas sociales)</td><td class="num">${fmt(p.cargas.f931)}</td></tr>
+        <tr><td>Fondo de desempleo</td><td class="num">${fmt(p.cargas.fondoDesempleo)}</td></tr>
+        ${notaRow('La parte de esta obra, según los días que trabajó cada persona en blanco. Se pagan una vez por mes desde Pagos → Costos fijos')}` : ''}
         ${seccionRow('Comisiones y ganancia a repartir')}
         <tr><td>Comisión vendedor</td><td class="num">${fmt(p.dist.comisionVendedor)}</td></tr>
         <tr><td>Ganancia neta a repartir</td><td class="num">${fmt(p.dist.gananciaNeta)}</td></tr>
@@ -2293,6 +2320,14 @@ function imprimirPlanillaPagos(obraId){
         ${notaRow('Conseguir el mejor precio')}
       </tbody></table>
     </div>
+    ${p.cargas.total>=MEDIO_CENTAVO ? `<div class="box"><h4>Cargas sociales a apartar</h4>
+      <table><tbody>
+        <tr><td>F931 (cargas sociales)</td><td class="num">${fmt(p.cargas.f931)}</td></tr>
+        <tr><td>Fondo de desempleo</td><td class="num">${fmt(p.cargas.fondoDesempleo)}</td></tr>
+        <tr><td><b>Total</b></td><td class="num"><b>${fmt(p.cargas.total)}</b></td></tr>
+        ${notaRow('La parte de esta obra, según los días que trabajó cada persona en blanco. Se pagan una vez por mes desde Costos fijos')}
+      </tbody></table>
+    </div>` : ''}
     <div class="box"><h4>Comisiones y ganancia a repartir</h4>
       <table><tbody>
         <tr><td>Comisión vendedor</td><td class="num">${fmt(p.dist.comisionVendedor)}</td></tr>
@@ -2466,6 +2501,7 @@ function renderObraEstadoResultadosCard(o, er, sinPresupuesto){
         ${fila('Ventas netas (sin IVA)', pr.ventas, er.ventas, 'ingreso', {subtotal:true})}
         ${fila('Materiales', pr.costos.materiaPrima, er.costos.materiaPrima, 'costo', {indent:true})}
         ${fila('Mano de obra', pr.costos.manoObra, er.costos.manoObra, 'costo', {indent:true})}
+        ${(er.cargasSociales.total>=MEDIO_CENTAVO || pr.cargasSociales>=MEDIO_CENTAVO) ? fila('<span style="padding-left:14px;color:var(--muted);">incluye cargas sociales (F931 + fondo de desempleo)</span>', pr.cargasSociales, er.cargasSociales.total, 'costo', {indent:true}) : ''}
         ${fila('Logística', pr.costos.logistica, er.costos.logistica, 'costo', {indent:true})}
         ${fila('Estadía de obra', pr.costos.estadia, er.costos.estadia, 'costo', {indent:true})}
         ${fila('Otros no previstos', 0, er.costos.otros, 'costo', {indent:true})}
@@ -3604,7 +3640,7 @@ function openModalAdelanto(trabajadorId, mes){
       <div class="field"><label>Fecha en que se da</label><input id="f-adel-fecha" type="date" value="${hoy}"></div>
       <div class="field"><label>Se descuenta del mes</label><input id="f-adel-mes" type="month" value="${mesDefault}"></div>
       <div class="field"><label>Quincena</label><select id="f-adel-q"><option value="1" ${qDefault===1?'selected':''}>1ª quincena</option><option value="2" ${qDefault===2?'selected':''}>2ª quincena</option></select></div>
-      <div class="field"><label>Medio de pago</label><select id="f-forma" onchange="onMedioPagoChange()"><option>Efectivo</option><option>Transferencia</option><option>FIMA</option></select></div>
+      <div class="field"><label>Medio de pago</label><select id="f-forma" onchange="onMedioPagoChange()">${opcionesMedioPago(['Efectivo', ...MEDIOS_PAGO_REALES.filter(m=>m!=='Efectivo')],'Efectivo')}</select></div>
       <div class="field hidden" id="wrap-fondo"><label>Fondo que paga</label><select id="f-fondo">${fondoOptionsHTML('jornales')}</select></div>
       <div class="field span2"><label>Nota (opcional)</label><input id="f-adel-nota" placeholder="Ej: pedido por gastos médicos"></div>
     </div>
@@ -3707,6 +3743,13 @@ function openModalTrabajador(id){
       <div class="field hidden" id="wrap-trab-dia"><label>Valor por día trabajado</label><input id="f-trab-dia" class="cell-input mono-in" type="number" step="0.01" min="0" value="${existing?(existing.valorDia||0):0}"></div>
       <div class="field hidden" id="wrap-trab-frec"><label>Se le paga</label><select id="f-trab-frec"><option value="quincenal" ${!esPagoSemanal(existing)?'selected':''}>Por quincena</option><option value="semanal" ${esPagoSemanal(existing)?'selected':''}>Por semana</option></select></div>
     </div>
+    <div class="solo-mensual">
+      <div class="section-title" style="margin:14px 0 6px;"><h2 style="font-size:13px;">Cargas sociales por mes (solo en blanco)</h2></div>
+      <div class="modal-sub" style="margin-bottom:8px;">Lo que se paga por mes por esta persona. Se reparte entre las obras según los días que trabajó en cada una ese mes; si un mes no trabajó en obras, queda como gasto general.</div>
+      <div class="form-grid">
+        ${CARGAS_SOCIALES.map(([k,l])=>`<div class="field"><label>${l} ($ por mes)</label><input id="f-trab-cs-${k}" class="cell-input mono-in" type="number" step="0.01" min="0" placeholder="0" value="${existing&&existing.valores&&tieneValor(existing.valores[k])?existing.valores[k]:''}"></div>`).join('')}
+      </div>
+    </div>
     <div class="section-title" style="margin:14px 0 6px;"><h2 style="font-size:13px;">Valores propios de esta persona (opcional)</h2></div>
     <div class="modal-sub" style="margin-bottom:8px;">Dejalos vacíos para usar los valores generales (Jornales → ⚙ Valores de jornales). Se muestra el general de referencia.</div>
     <div class="form-grid">
@@ -3798,6 +3841,7 @@ function submitTrabajador(id){
     if(el && el.value!=='' && !(c.soloMensual && tipo==='dia')) valores[c.clave] = r2(Math.max(0, +el.value||0));
   });
   if(tipo==='dia' && document.getElementById('f-trab-frec').value==='semanal') valores.pagoSemanal = 1;
+  if(tipo==='mensual') CARGAS_SOCIALES.forEach(([k])=>{ const v = +document.getElementById('f-trab-cs-'+k).value||0; if(v>0) valores[k] = r2(v); });
   const datos = {nombre, puesto, tipo, sueldoMensual, valorDia, valores};
   if(id){ Object.assign(getTrabajador(id), datos); marcarEditado('trabajadores', id); }
   else { state.trabajadores.push({id:newId('t'), ...datos}); }
@@ -3828,6 +3872,30 @@ function obraJornalesCostoReal(obra){
   ((obra.jornalesConfig && obra.jornalesConfig.horas) || []).forEach(h=>{ total += (Number(h.horas)||0) * valorJornal(getTrabajador(h.trabajadorId), 'horaExtra'); });
   ((obra.jornalesConfig && obra.jornalesConfig.bonos) || []).forEach(b=>{ total += Number(b.monto)||0; });
   return total;
+}
+// Parte de las cargas sociales (F931 + fondo de desempleo) que le toca a la
+// obra: por cada persona en blanco y cada mes, monto mensual × días
+// trabajados en esta obra ÷ días trabajados en todas las obras ese mes.
+function obraCargasSocialesReal(obra){
+  const dias = {};
+  state.jornales.forEach(row=>{
+    const t = getTrabajador(row.trabajadorId); if(!t) return;
+    const c = cargasSocialesTrabajador(t); if(!c.f931 && !c.fondoDesempleo) return;
+    row.dias.forEach((cell,i)=>{
+      if(cell.estado!=='trabajado' || !cell.obraId) return;
+      const k = row.trabajadorId+'|'+addDays(row.semanaInicio, i).slice(0,7);
+      const d = dias[k] || (dias[k] = {total:0, obra:0});
+      d.total++; if(cell.obraId===obra.id) d.obra++;
+    });
+  });
+  const r = {f931:0, fondoDesempleo:0, total:0};
+  Object.entries(dias).forEach(([k,d])=>{
+    if(!d.obra) return;
+    const c = cargasSocialesTrabajador(getTrabajador(k.split('|')[0]));
+    r.f931 += c.f931*d.obra/d.total; r.fondoDesempleo += c.fondoDesempleo*d.obra/d.total;
+  });
+  r.total = r.f931 + r.fondoDesempleo;
+  return r;
 }
 let obraJornalesWeek = {};
 function obraJornalesWeekStart(obra){ return mondayOf(obra.fechaInicio); }
@@ -4258,7 +4326,7 @@ function openModalStockCompra(){
       <div class="field"><label>Precio unitario ($, sin IVA)</label><input id="f-costo" class="mono-in" type="number" step="0.01" value="0"></div>
       <div class="field checkbox span2"><input type="checkbox" id="f-iva" checked><label>Aplica IVA (21%)</label></div>
       <div class="field"><label>Fecha de factura (para IVA)</label><input id="f-fecha-factura" type="date" value="${today()}"></div>
-      <div class="field"><label>Medio de pago</label><select id="f-forma" onchange="onMedioPagoChange()"><option>A definir</option><option>Transferencia</option><option>Efectivo</option><option>eCheq</option><option>FIMA</option></select></div>
+      <div class="field"><label>Medio de pago</label><select id="f-forma" onchange="onMedioPagoChange()">${opcionesMedioPago(MEDIOS_PAGO,'A definir')}</select></div>
       <div class="field checkbox"><input type="checkbox" id="f-sinfecha" checked onchange="document.getElementById('wrap-fecha').classList.toggle('hidden', this.checked)"><label>Sin fecha de pago todavía</label></div>
       <div class="field hidden" id="wrap-fecha"><label>Fecha de pago</label><input id="f-fechapago" type="date"></div>
       <div class="field hidden" id="wrap-fondo"><label>Fondo que paga</label><select id="f-fondo">${fondoOptionsHTML()}</select></div>
@@ -4922,7 +4990,7 @@ function openModalEfectivizarOrden(id){
       <div class="field"><label>Monto final ($, con IVA si aplica)</label><input id="f-monto" class="mono-in" type="number" step="0.01" value="${r2(o.monto)}"></div>
       <div class="field checkbox"><input type="checkbox" id="f-iva" ${o.ivaAplica?'checked':''}><label>El monto incluye IVA (21%)</label></div>
       <div class="field"><label>Fecha de factura (para IVA)</label><input id="f-fecha-factura" type="date" value="${today()}"></div>
-      <div class="field"><label>Medio de pago</label><select id="f-forma" onchange="onMedioPagoChange()"><option>A definir</option><option>Transferencia</option><option>Efectivo</option><option>eCheq</option><option>FIMA</option></select></div>
+      <div class="field"><label>Medio de pago</label><select id="f-forma" onchange="onMedioPagoChange()">${opcionesMedioPago(MEDIOS_PAGO,'A definir')}</select></div>
       <div class="field checkbox"><input type="checkbox" id="f-sinfecha" checked onchange="document.getElementById('wrap-fecha').classList.toggle('hidden', this.checked)"><label>Sin fecha de pago todavía</label></div>
       <div class="field hidden" id="wrap-fecha"><label>Fecha de pago</label><input id="f-fechapago" type="date"></div>
       <div class="field hidden" id="wrap-fondo"><label>Fondo que paga</label><select id="f-fondo">${fondoOptionsHTML()}</select></div>
@@ -5255,6 +5323,7 @@ function cfAgruparPagos(){
     if(p.tipo!=='fijo') return;
     if(p.costoFijoId===idCostoFijoQuincena(1) || p.costoFijoId===idCostoFijoQuincena(2)){ agregar('q'+p.costoFijoId.slice(-1), p.periodo, p); return; }
     if(esAdelanto(p)){ agregar('adelantos', (p.fechaPago||p.fechaFactura||'').slice(0,7), p); return; }
+    if(p.costoFijoId && p.costoFijoId.startsWith('cargas-')){ agregar(p.costoFijoId, p.periodo, p); return; }
     const c = (p.costoFijoId && getCostoFijo(p.costoFijoId)) || porNombre.get(normTexto(p.concepto));
     if(c){ agregar('c|'+c.id, cfMesDePago(p), p); return; }
     const clave = 's|'+(p.categoria||'otros')+'|'+normTexto(p.concepto);
@@ -5308,6 +5377,16 @@ function renderCostosFijos(){
       [1,2].forEach(q=>{ rows += filaHtml(`Jornales — ${q===1?'1ª':'2ª'} quincena`, `Automático · ${q===1?'del 1 al 15':'del 16 a fin de mes'}`, meses.map(m=>celdaQuincena(m, q)).join('')); });
       if(meses.some(m=>(filas.adelantos||{})[m])) rows += filaHtml('Adelantos de sueldo', 'Automático · se cargan desde Jornales', meses.map(m=>celdaPagos('adelantos', m, `openModalCeldaCostoFijo('adelantos','${m}')`)).join(''));
     }
+    if(cat==='cargasSociales'){
+      CARGAS_SOCIALES.forEach(([k,l])=>{
+        const clave = 'cargas-'+k;
+        if(!hayCargasSociales() && !meses.some(m=>(filas[clave]||{})[m])) return;
+        rows += filaHtml(l, 'Automático · suma de lo cargado en cada persona en blanco', meses.map(m=>{
+          const onclick = `openModalPagoCarga('${m}','${k}')`;
+          return (filas[clave]||{})[m] ? celdaPagos(clave, m, onclick) : celdaSinRegistrar(m, cargasSocialesMes(m)[k], onclick, 'calculado');
+        }).join(''));
+      });
+    }
     state.costosFijos.filter(c=>(c.categoria||'otros')===cat).sort((a,b)=>a.nombre.localeCompare(b.nombre)).forEach(c=>{
       const sub = ['Mensual', c.formaPago && c.formaPago!=='A definir' ? c.formaPago : null, c.diaPago ? `día ${c.diaPago}` : null].filter(Boolean).join(' · ');
       rows += filaHtml(`<span class="link-btn" style="color:inherit;" onclick="openModalConceptoCostoFijo('${c.id}')" title="Editar o eliminar el concepto">${c.nombre}</span>`, sub,
@@ -5320,7 +5399,8 @@ function renderCostosFijos(){
     });
     if(rows) cuerpo += `<tr class="cf-grupo"><td colspan="4">${catFijaLabel[cat]||catLabel[cat]||cat}</td></tr>` + rows;
   });
-  const totalMensual = state.costosFijos.reduce((a,c)=>a+(+c.montoMensual||0),0) + jornalesQuincenaTotal(mesActual,1) + jornalesQuincenaTotal(mesActual,2);
+  const csMes = cargasSocialesMes(mesActual);
+  const totalMensual = state.costosFijos.reduce((a,c)=>a+(+c.montoMensual||0),0) + jornalesQuincenaTotal(mesActual,1) + jornalesQuincenaTotal(mesActual,2) + csMes.f931 + csMes.fondoDesempleo;
   cont.innerHTML = `
     <div style="display:flex;justify-content:space-between;align-items:flex-end;flex-wrap:wrap;gap:10px;">
       <div><div class="cf-sub">Total mensual equivalente</div><div class="cf-total">${fmtRedondo(totalMensual)}</div></div>
@@ -5337,7 +5417,22 @@ function renderCostosFijos(){
     <div class="cf-sub" style="margin-top:8px;">Tocá una celda para registrar o ver el pago de ese mes. Los montos en gris son la referencia mensual (o el cálculo de jornales) todavía sin registrar. El total mensual equivalente suma la referencia de cada concepto más los jornales calculados de este mes.</div>`;
 }
 function moverMesesCostosFijos(n){ state.cfDesde = sumarMeses(state.cfDesde || today().slice(0,7), n); renderCostosFijos(); }
-const MEDIOS_PAGO = ['A definir','Transferencia','Efectivo','eCheq','FIMA'];
+// Las transferencias se cargan con el banco del que salen (Galicia / BBVA),
+// en el mismo campo de medio de pago — así la hoja de Pagos del viernes
+// sabe de qué cuenta sale cada pago. Los eCheq salen del saldo de esas
+// mismas cuentas, por eso ya no se ofrecen como medio aparte. Los pagos
+// viejos con "Transferencia" o "eCheq" sin banco se siguen leyendo igual.
+const BANCOS = ['Galicia','BBVA'];
+const MEDIOS_PAGO = ['A definir', ...BANCOS.map(b=>'Transferencia '+b), 'Efectivo', 'FIMA'];
+const MEDIOS_PAGO_REALES = MEDIOS_PAGO.filter(m=>m!=='A definir');
+const medioPagoTxt = (m)=> m==='Transferencia' ? 'Transferencia (sin banco)' : (m==='eCheq' ? 'eCheq (sin banco)' : m);
+// Opciones del selector de medio. Si el valor actual es uno viejo que ya no
+// está en la lista (ej. "Transferencia" sin banco), se agrega para que editar
+// el gasto sin tocar el medio no lo cambie solo.
+function opcionesMedioPago(lista, actual){
+  const l = (actual && !lista.includes(actual)) ? [...lista, actual] : lista;
+  return l.map(m=>`<option value="${m}" ${m===actual?'selected':''}>${medioPagoTxt(m)}</option>`).join('');
+}
 function openModalConceptoCostoFijo(id, claveSuelta){
   const c = id ? getCostoFijo(id) : null;
   let base = c || {nombre:'', categoria:'servicios', montoMensual:0, formaPago:'A definir', diaPago:1};
@@ -5355,7 +5450,7 @@ function openModalConceptoCostoFijo(id, claveSuelta){
       <div class="field span2"><label>Concepto</label><input id="f-cf-nombre" placeholder="Ej: Internet, Alquiler galpón, AYSA…" value="${String(base.nombre).replace(/"/g,'&quot;')}"></div>
       <div class="field"><label>Categoría</label><select id="f-cf-cat">${catOptionsForTipo('fijo', base.categoria)}</select></div>
       <div class="field"><label>Monto mensual de referencia ($)</label><input id="f-cf-monto" class="mono-in" type="number" step="0.01" min="0" value="${base.montoMensual||0}"></div>
-      <div class="field"><label>Medio de pago habitual</label><select id="f-cf-forma">${MEDIOS_PAGO.map(m=>`<option ${base.formaPago===m?'selected':''}>${m}</option>`).join('')}</select></div>
+      <div class="field"><label>Medio de pago habitual</label><select id="f-cf-forma">${opcionesMedioPago(MEDIOS_PAGO, base.formaPago)}</select></div>
       <div class="field"><label>Día de pago</label><input id="f-cf-dia" class="mono-in" type="number" step="1" min="1" max="31" value="${base.diaPago||1}"></div>
     </div>
     <div class="modal-actions"><button class="btn btn-ghost" onclick="closeModal()">Cancelar</button>
@@ -5394,7 +5489,7 @@ function openModalCeldaCostoFijo(clave, mes){
     <div class="section-title" style="margin:0 0 8px;"><h2 style="font-size:13.5px;">${ps.length?'Registrar otro pago':'Registrar pago'} de ${mesLabel(mes)}</h2></div>
     <div class="form-grid">
       <div class="field"><label>Monto ($)</label><input id="f-cf-pago-monto" class="mono-in" type="number" step="0.01" min="0" value="${r2(c.montoMensual||0)}"></div>
-      <div class="field"><label>Medio de pago</label><select id="f-forma" onchange="onMedioPagoChange()">${MEDIOS_PAGO.map(m=>`<option ${c.formaPago===m?'selected':''}>${m}</option>`).join('')}</select></div>
+      <div class="field"><label>Medio de pago</label><select id="f-forma" onchange="onMedioPagoChange()">${opcionesMedioPago(MEDIOS_PAGO, MEDIOS_PAGO.includes(c.formaPago)?c.formaPago:'A definir')}</select></div>
       <div class="field checkbox"><input type="checkbox" id="f-sinfecha" onchange="toggleFechaPago()"><label>Sin fecha de pago todavía</label></div>
       <div class="field" id="wrap-fecha"><label>Fecha de pago</label><input id="f-fechapago" type="date" value="${cfFechaSugerida(c, mes)}"></div>
       <div class="field hidden" id="wrap-fondo"><label>Fondo que paga</label><select id="f-fondo">${fondoOptionsHTML('costosFijos')}</select></div>
@@ -5424,7 +5519,7 @@ function submitPagoCostoFijo(costoFijoId, mes){
 function openModalPagoQuincena(mes, q){
   const p = getPagoQuincena(mes, q);
   const calc = jornalesQuincenaTotal(mes, q);
-  const medio = p ? p.formaPago : (q===1 ? 'Transferencia' : 'Efectivo');
+  const medio = p ? p.formaPago : (q===1 ? 'Transferencia '+BANCOS[0] : 'Efectivo');
   const fechaDefault = p && p.fechaPago ? p.fechaPago : (q===1 ? `${mes}-15` : sumarMeses(mes,1)+'-01');
   const detalle = [...state.trabajadores].sort((a,b)=>a.nombre.localeCompare(b.nombre)).map(t=>{
     const d = desgloseQuincena(t, mes, q);
@@ -5437,7 +5532,7 @@ function openModalPagoQuincena(mes, q){
     <div class="form-grid">
       <div class="field"><label>Monto ($)</label><input id="f-pq-monto" class="mono-in" type="number" step="0.01" min="0" value="${r2(p?p.monto:calc)}"></div>
       <div class="field"><label>Fecha de pago</label><input id="f-pq-fecha" type="date" value="${fechaDefault}"></div>
-      <div class="field"><label>Medio de pago</label><select id="f-forma" onchange="onMedioPagoChange()">${['Efectivo','Transferencia','FIMA'].map(m=>`<option ${medio===m?'selected':''}>${m}</option>`).join('')}</select></div>
+      <div class="field"><label>Medio de pago</label><select id="f-forma" onchange="onMedioPagoChange()">${opcionesMedioPago(MEDIOS_PAGO_REALES, medio)}</select></div>
       <div class="field hidden" id="wrap-fondo"><label>Fondo que paga</label><select id="f-fondo">${fondoOptionsHTML(p&&p.origenFondo?p.origenFondo:'jornales')}</select></div>
     </div>
     <div class="modal-sub" style="margin-top:6px;">Se registra como gasto fijo (Sueldo): con fecha de hoy o anterior queda <b>pagado</b> y descuenta la caja (o el fondo FIMA); con fecha futura queda <b>programado</b> y se descuenta solo cuando llega la fecha. Los adelantos ya se descontaron el día que se dieron.</div>
@@ -5471,6 +5566,61 @@ function submitPagoQuincena(mes, q){
   aplicarCompromisoDePago(p, fechaPago, formaPago, fondo);
   closeModal(); renderAll(); toast('Quincena registrada');
 }
+// F931 / fondo de desempleo del mes: mismo funcionamiento que las quincenas
+// de jornales — muestra el total calculado y al registrarlo crea un gasto fijo
+// (categoría Cargas sociales) atado a ese mes (costoFijoId 'cargas-<clave>' +
+// periodo, en vinculoJSON). En Resultados cuenta junto con los sueldos.
+const getPagoCarga = (mes, k)=> state.pagos.find(p=>p.costoFijoId==='cargas-'+k && p.periodo===mes);
+function openModalPagoCarga(mes, k){
+  const p = getPagoCarga(mes, k);
+  const label = CARGAS_SOCIALES.find(c=>c[0]===k)[1];
+  const calc = cargasSocialesMes(mes)[k];
+  const detalle = state.trabajadores.filter(t=>cargasSocialesTrabajador(t)[k]>0).sort((a,b)=>a.nombre.localeCompare(b.nombre))
+    .map(t=>`<tr><td>${t.nombre}</td><td class="num">${fmt(cargasSocialesTrabajador(t)[k])}</td></tr>`).join('');
+  const medio = p ? p.formaPago : 'Transferencia '+BANCOS[0];
+  modalEl.innerHTML = `<h3>${label} — ${mesLabel(mes)}</h3><div class="modal-sub">Calculado: <b>${fmt(calc)}</b> (lo cargado en cada persona en blanco)${p?` · Registrado: <b>${fmt(p.monto)}</b> (${pagoEstadoInfo(pagoEstado(p)).txt})`:''}</div>
+    <div class="card card-table" style="margin-bottom:14px;max-height:200px;overflow:auto;"><table><thead><tr><th>Personal</th><th class="num">Por mes</th></tr></thead>
+      <tbody>${detalle || '<tr class="empty-row"><td colspan="2">Nadie tiene este monto cargado (Jornales → Editar trabajador)</td></tr>'}</tbody></table></div>
+    <div class="form-grid">
+      <div class="field"><label>Monto ($)</label><input id="f-pc-monto" class="mono-in" type="number" step="0.01" min="0" value="${r2(p?p.monto:calc)}"></div>
+      <div class="field"><label>Fecha de pago</label><input id="f-pc-fecha" type="date" value="${p&&p.fechaPago?p.fechaPago:today()}"></div>
+      <div class="field"><label>Medio de pago</label><select id="f-forma" onchange="onMedioPagoChange()">${opcionesMedioPago(MEDIOS_PAGO_REALES, medio)}</select></div>
+      <div class="field hidden" id="wrap-fondo"><label>Fondo que paga</label><select id="f-fondo">${fondoOptionsHTML(p&&p.origenFondo?p.origenFondo:'jornales')}</select></div>
+    </div>
+    <div class="modal-sub" style="margin-top:6px;">Se registra como gasto fijo (Cargas sociales): con fecha de hoy o anterior queda <b>pagado</b>; con fecha futura, <b>programado</b>. El costo de cada obra ya incluye su parte según los días trabajados.</div>
+    <div class="modal-actions"><button class="btn btn-ghost" onclick="closeModal()">Cancelar</button>
+      ${p?`<button class="btn btn-ghost" style="color:var(--bad);border-color:var(--bad);" onclick="quitarPagoCarga('${mes}','${k}')">Quitar registro</button>`:''}
+      <button class="btn btn-primary" onclick="submitPagoCarga('${mes}','${k}')">${p?'Guardar cambios':'Registrar'}</button></div>`;
+  overlay.classList.add('open');
+  onMedioPagoChange();
+}
+function submitPagoCarga(mes, k){
+  const monto = r2(+document.getElementById('f-pc-monto').value||0);
+  if(monto<=0){ alert('Ingresá el monto.'); return; }
+  const fechaPago = document.getElementById('f-pc-fecha').value;
+  if(!fechaPago){ alert('Ingresá la fecha de pago (hoy o anterior: pagado; futura: programado).'); return; }
+  const formaPago = document.getElementById('f-forma').value;
+  const fondo = formaPago==='FIMA' ? document.getElementById('f-fondo').value : null;
+  let p = getPagoCarga(mes, k);
+  if(p){
+    revertirAplicacionesPago(p);
+    Object.assign(p, {monto, unitario:monto, cantidad:1, formaPago, fechaPago, fechaFactura:fechaPago, origenFondo:fondo});
+    marcarEditado('pagos', p.id);
+  } else {
+    p = {id:newId('p'), tipo:'fijo', obraId:null, categoria:'cargasSociales', concepto:`${CARGAS_SOCIALES.find(c=>c[0]===k)[1]} — ${mesLabel(mes)}`,
+      cantidad:1, unitario:monto, ivaAplica:false, monto, proveedorId:null, numeroFactura:null, numeroOC:null, fechaFactura:fechaPago,
+      formaPago, fechaPago, origenFondo:fondo, pagosRealizados:[], costoFijoId:'cargas-'+k, periodo:mes};
+    state.pagos.push(p);
+  }
+  aplicarCompromisoDePago(p, fechaPago, formaPago, fondo);
+  closeModal(); renderAll(); toast('Cargas sociales registradas');
+}
+function quitarPagoCarga(mes, k){
+  const p = getPagoCarga(mes, k); if(!p) return;
+  const antes = state.pagos.length;
+  eliminarGasto(p.id);
+  if(state.pagos.length!==antes) closeModal();
+}
 function quitarPagoQuincena(mes, q){
   const p = getPagoQuincena(mes, q); if(!p) return;
   const antes = state.pagos.length;
@@ -5492,21 +5642,30 @@ function pvViernesPorDefecto(){
   return d.toISOString().slice(0,10);
 }
 function pvSetFecha(v){ pvState.fecha = v || pvViernesPorDefecto(); renderPagosViernes(); }
-const PV_CUENTAS_FIJAS = [['banco','Banco (transferencias y eCheq)'],['efectivo','Efectivo'],['fima-costosFijos','FIMA · Costos Fijos'],['fima-jornales','FIMA · Jornales'],['fima-obras','FIMA · Obras']];
+const PV_CUENTAS_FIJAS = [...BANCOS.map(b=>['banco-'+b.toLowerCase(), 'Banco '+b]), ['efectivo','Efectivo'],['fima-costosFijos','FIMA · Costos Fijos'],['fima-jornales','FIMA · Jornales'],['fima-obras','FIMA · Obras']];
 function pvCuentaDe(formaPago, fondo){
   if(fondo || formaPago==='FIMA') return 'fima-'+(fondo||'otros');
   if(formaPago==='Efectivo') return 'efectivo';
   if(!formaPago || formaPago==='A definir') return 'adefinir';
-  return 'banco';
+  const b = BANCOS.find(b=>formaPago==='Transferencia '+b);
+  return b ? 'banco-'+b.toLowerCase() : 'banco'; // "banco" = transferencia/eCheq vieja sin banco
+}
+// Al revés: de la cuenta elegida en la hoja al medio de pago que se guarda.
+function pvMedioDeCuenta(k){
+  if(k==='efectivo') return {formaPago:'Efectivo', fondo:null};
+  if(k.startsWith('fima-')) return {formaPago:'FIMA', fondo:k.slice(5)};
+  const b = BANCOS.find(b=>k==='banco-'+b.toLowerCase());
+  return b ? {formaPago:'Transferencia '+b, fondo:null} : null;
 }
 function pvCuentaLabel(k){
   const f = PV_CUENTAS_FIJAS.find(c=>c[0]===k); if(f) return f[1];
   if(k==='adefinir') return 'Medio a definir';
+  if(k==='banco') return 'Banco sin especificar';
   if(k.startsWith('fima-')) return 'FIMA · '+(fondoLabel[k.slice(5)]||k.slice(5));
   if(k.startsWith('libre')) return pvState.libres[+k.slice(5)]?.nombre || '';
   return k;
 }
-const pvCuentaCorta = (k)=> k==='banco' ? 'Banco' : pvCuentaLabel(k);
+const pvCuentaCorta = (k)=> k==='banco' ? 'Banco (sin especificar)' : pvCuentaLabel(k);
 // Pagos del día: cada pago realizado/programado con esa fecha, o el saldo
 // de un gasto pendiente cuya fecha de pago es ese día.
 function pagosDelViernes(fecha){
@@ -5516,9 +5675,10 @@ function pagosDelViernes(fecha){
     const base = {pagoId:p.id, tipo:p.tipo, prov:prov?prov.nombre:'Sin proveedor', concepto:p.concepto, obra:p.obraId?(getObra(p.obraId)?.code||''):'', factura:p.numeroFactura||'', oc:p.numeroOC||''};
     const delDia = (p.pagosRealizados||[]).filter(x=>x.fecha===fecha);
     if(delDia.length){
-      delDia.forEach(x=>out.push({...base, monto:+x.monto||0, cuenta:pvCuentaDe(x.formaPago||p.formaPago, x.fondo), estado: x.aplicado===false?'Programado':'Pagado'}));
+      (p.pagosRealizados||[]).forEach((x,idx)=>{ if(x.fecha!==fecha) return;
+        out.push({...base, idx, aplicado:x.aplicado!==false, monto:+x.monto||0, cuenta:pvCuentaDe(x.formaPago||p.formaPago, x.fondo), estado: x.aplicado===false?'Programado':'Pagado'}); });
     } else if(p.fechaPago===fecha && pagoSaldo(p)>0){
-      out.push({...base, monto:pagoSaldo(p), cuenta:pvCuentaDe(p.formaPago, p.origenFondo), estado: pagoEstado(p)==='parcial'?'Parcial (saldo)':'Pendiente'});
+      out.push({...base, idx:-1, aplicado:false, monto:pagoSaldo(p), cuenta:pvCuentaDe(p.formaPago, p.origenFondo), estado: pagoEstado(p)==='parcial'?'Parcial (saldo)':'Pendiente'});
     }
   });
   (state.ordenesCompra||[]).forEach(o=>{
@@ -5526,7 +5686,7 @@ function pagosDelViernes(fecha){
     if(!['pendiente','autorizada'].includes(o.estado)) return;
     const prov = getProveedor(o.proveedorId);
     const obras = (o.tipo==='obra' ? ocObraIds(o) : []).map(id=>getObra(id)?.code).filter(Boolean).join(', ');
-    out.push({tipo: o.tipo==='obra'?'obra':(o.tipo||'obra'), prov:prov?prov.nombre:'Sin proveedor', concepto:(o.items||[]).map(i=>i.producto||i.descripcion).filter(Boolean).slice(0,3).join(', ') || 'Orden de compra', obra:obras, factura:'', oc:'OC '+o.numero, monto:+o.monto||0, cuenta:sel.cuenta||'banco', estado:'OC sin comprar'});
+    out.push({tipo: o.tipo==='obra'?'obra':(o.tipo||'obra'), prov:prov?prov.nombre:'Sin proveedor', concepto:(o.items||[]).map(i=>i.producto||i.descripcion).filter(Boolean).slice(0,3).join(', ') || 'Orden de compra', obra:obras, factura:'', oc:'OC '+o.numero, monto:+o.monto||0, cuenta:sel.cuenta||PV_CUENTAS_FIJAS[0][0], estado:'OC sin comprar'});
   });
   return out;
 }
@@ -5541,7 +5701,7 @@ function pvSaldoIni(k){
   return (v===''||v==null||isNaN(+v)) ? null : +v;
 }
 // Hoja (la misma en pantalla y en el PDF). `pdf` cambia solo detalles de estilo.
-function pvHojaHtml(){
+function pvHojaHtml(enPantalla){
   const fecha = pvState.fecha;
   const pagos = pagosDelViernes(fecha);
   const cuentas = pvCuentasDelDia(pagos);
@@ -5550,7 +5710,8 @@ function pvHojaHtml(){
   const linea = '<span class="pv-linea"></span>';
   const nombre = (k)=> pvCuentaLabel(k) || '<span class="pv-linea larga"></span>';
   const doc = (p)=> [p.factura, p.oc].filter(Boolean).join(' · ') || '—';
-  const fila = (p, conProv)=> `<tr${conProv?' class="pv-prov"':' class="pv-item"'}><td>${conProv?`<b>${p.prov}</b><div class="pv-conc">${p.concepto}</div>`:p.concepto}</td><td>${p.obra||'—'}</td><td>${doc(p)}</td><td>${p.estado}</td><td>${pvCuentaCorta(p.cuenta)}</td><td class="num">${fmt(p.monto)}</td></tr>`;
+  const sale = (p)=> enPantalla && p.pagoId ? pvSaleDeHtml(p) : pvCuentaCorta(p.cuenta);
+  const fila = (p, conProv)=> `<tr${conProv?' class="pv-prov"':' class="pv-item"'}><td>${conProv?`<b>${p.prov}</b><div class="pv-conc">${p.concepto}</div>`:p.concepto}</td><td>${p.obra||'—'}</td><td>${doc(p)}</td><td>${p.estado}</td><td>${sale(p)}</td><td class="num">${fmt(p.monto)}</td></tr>`;
   const tabla = (lista)=>{
     let h = `<table class="pv-t"><colgroup><col style="width:32%"><col style="width:9%"><col style="width:17%"><col style="width:12%"><col style="width:13%"><col style="width:17%"></colgroup><thead><tr><th>Proveedor / concepto</th><th>Obra</th><th>Factura / OC</th><th>Estado</th><th>Sale de</th><th class="num">Monto</th></tr></thead><tbody>`;
     if(pvState.agrupar==='junto'){
@@ -5588,6 +5749,75 @@ function pvHojaHtml(){
   h += `<div class="pv-nota">Los saldos al iniciar se cargan a mano el mismo día; las líneas vacías son para completar a mano. Solo figuran los pagos con fecha ${fmtFecha(fecha)}.</div>`;
   return h;
 }
+// Última cuenta que se usó con un proveedor (para sugerirla en la hoja).
+function pvUltimaCuentaProveedor(proveedorId, excluirPagoId){
+  if(!proveedorId) return null;
+  let mejor = null;
+  state.pagos.forEach(p=>{
+    if(p.proveedorId!==proveedorId || p.id===excluirPagoId) return;
+    (p.pagosRealizados||[]).forEach(x=>{
+      const k = pvCuentaDe(x.formaPago||p.formaPago, x.fondo);
+      if(!pvMedioDeCuenta(k)) return;
+      if(!mejor || (x.fecha||'') > mejor.fecha) mejor = {fecha:x.fecha||'', k};
+    });
+  });
+  return mejor ? mejor.k : null;
+}
+// Celda "Sale de" en pantalla: se elige la cuenta ahí mismo (queda guardada
+// en el pago) y, si la fecha ya llegó y todavía no está pagado, se marca
+// pagado con un clic. Un pago ya aplicado solo puede cambiar entre bancos y
+// efectivo (salen de la misma caja); si salió de un fondo FIMA, o hay que
+// pasarlo a FIMA, se corrige desde el gasto.
+function pvSaleDeHtml(r){
+  const p = state.pagos.find(x=>x.id===r.pagoId); if(!p) return pvCuentaCorta(r.cuenta);
+  const fijo = r.aplicado && r.cuenta.startsWith('fima-');
+  if(fijo) return pvCuentaCorta(r.cuenta);
+  const opciones = PV_CUENTAS_FIJAS.filter(([k])=> !r.aplicado || !k.startsWith('fima-'));
+  const conocida = opciones.some(([k])=>k===r.cuenta);
+  let h = `<select class="pv-sel" onchange="pvSetCuenta('${r.pagoId}',${r.idx},this.value)">${conocida?'':`<option value="" selected>${r.cuenta==='banco'?'Banco: elegir…':'Elegir cuenta…'}</option>`}${opciones.map(([k,l])=>`<option value="${k}" ${k===r.cuenta?'selected':''}>${l.replace('FIMA · ','FIMA ')}</option>`).join('')}</select>`;
+  if(!conocida){
+    const sug = pvUltimaCuentaProveedor(p.proveedorId, p.id);
+    if(sug && opciones.some(([k])=>k===sug)) h += `<div><span class="link-btn" onclick="pvSetCuenta('${r.pagoId}',${r.idx},'${sug}')">${pvCuentaLabel(sug)}, como la última vez</span></div>`;
+  }
+  if(!r.aplicado && pvState.fecha<=today() && conocida) h += `<div><span class="link-btn" onclick="pvMarcarPagado('${r.pagoId}',${r.idx})">✓ Marcar pagado</span></div>`;
+  return h;
+}
+function pvSetCuenta(pagoId, idx, k){
+  const p = state.pagos.find(x=>x.id===pagoId); const m = pvMedioDeCuenta(k); if(!p || !m) return;
+  if(idx>=0){
+    const x = (p.pagosRealizados||[])[idx]; if(!x) return;
+    if(x.aplicado!==false && (x.fondo || m.fondo)) return; // ya salió: no se mueve plata desde acá
+    x.formaPago = m.formaPago; x.fondo = m.fondo;
+  }
+  p.formaPago = m.formaPago;
+  p.origenFondo = m.fondo || ((p.pagosRealizados||[]).find(r=>r.aplicado!==false && r.fondo)||{}).fondo || null;
+  marcarEditado('pagos', p.id);
+  renderAll();
+}
+// Marca pagado lo que figura en la hoja con esa fecha: un programado que
+// todavía no maduró, o el saldo de un gasto pendiente con esa fecha.
+function pvMarcarPagado(pagoId, idx){
+  const p = state.pagos.find(x=>x.id===pagoId); if(!p) return;
+  const fecha = pvState.fecha; if(fecha>today()) return;
+  let x;
+  if(idx>=0){ x = (p.pagosRealizados||[])[idx]; if(!x || x.aplicado!==false) return; }
+  else {
+    const saldo = pagoSaldo(p); if(saldo<MEDIO_CENTAVO) return;
+    const m = pvMedioDeCuenta(pvCuentaDe(p.formaPago, p.origenFondo)); if(!m) return;
+    p.pagosRealizados = (p.pagosRealizados||[]).filter(r=>r.aplicado!==false);
+    x = {fecha, monto:saldo, fondo:m.fondo, formaPago:m.formaPago, aplicado:false};
+    p.pagosRealizados.push(x);
+  }
+  x.aplicado = true;
+  if(x.fondo){
+    state.movimientosFima.push({id:newId('fm'), fecha:x.fecha, fondo:x.fondo, obraId:p.obraId, concepto:p.concepto, tipo:'out', monto:x.monto});
+    recomputeFondos();
+  } else {
+    state.caja -= x.monto;
+  }
+  marcarEditado('pagos', p.id);
+  renderAll(); toast('Pago marcado como pagado');
+}
 function renderPagosViernes(){
   if(!pvState.fecha) pvState.fecha = pvViernesPorDefecto();
   const fEl = document.getElementById('pv-fecha'); if(document.activeElement!==fEl) fEl.value = pvState.fecha;
@@ -5604,19 +5834,19 @@ function renderPagosViernes(){
   }
   const ocs = (state.ordenesCompra||[]).filter(o=>['pendiente','autorizada'].includes(o.estado));
   document.getElementById('pv-ocs-card').classList.toggle('hidden', !ocs.length);
-  const opts = (sel)=> PV_CUENTAS_FIJAS.map(([k,l])=>`<option value="${k}" ${k===sel?'selected':''}>${k==='banco'?'Banco':l}</option>`).join('');
+  const opts = (sel)=> PV_CUENTAS_FIJAS.map(([k,l])=>`<option value="${k}" ${k===sel?'selected':''}>${l}</option>`).join('');
   document.getElementById('pv-ocs').innerHTML = ocs.map(o=>{
-    const sel = pvState.ocs[o.id] || {on:false, cuenta:'banco'};
+    const sel = pvState.ocs[o.id] || {on:false, cuenta:PV_CUENTAS_FIJAS[0][0]};
     const prov = getProveedor(o.proveedorId);
     const obras = (o.tipo==='obra' ? ocObraIds(o) : []).map(id=>getObra(id)?.code).filter(Boolean).join(', ');
     return `<tr><td><input type="checkbox" ${sel.on?'checked':''} onchange="pvToggleOc('${o.id}',this.checked)"></td><td class="mono">${o.numero}</td><td>${prov?prov.nombre:'—'}</td><td>${obras||'—'}</td><td>${o.estado==='autorizada'?'Autorizada':'Pendiente de autorizar'}</td><td class="num">${fmt(o.monto)}</td><td><select onchange="pvCuentaOc('${o.id}',this.value)">${opts(sel.cuenta)}</select></td></tr>`;
   }).join('');
   pvRefrescarHoja();
 }
-function pvToggleOc(id, on){ pvState.ocs[id] = {...(pvState.ocs[id]||{cuenta:'banco'}), on}; renderPagosViernes(); }
+function pvToggleOc(id, on){ pvState.ocs[id] = {...(pvState.ocs[id]||{cuenta:PV_CUENTAS_FIJAS[0][0]}), on}; renderPagosViernes(); }
 function pvCuentaOc(id, cuenta){ pvState.ocs[id] = {...(pvState.ocs[id]||{on:false}), cuenta}; renderPagosViernes(); }
 function pvRefrescarHoja(){
-  document.getElementById('pv-hoja').innerHTML = `<div class="pv-head"><b>Pagos del ${fechaLargaTxt(pvState.fecha)}</b></div>` + pvHojaHtml();
+  document.getElementById('pv-hoja').innerHTML = `<div class="pv-head"><b>Pagos del ${fechaLargaTxt(pvState.fecha)}</b></div>` + pvHojaHtml(true);
 }
 function fechaLargaTxt(iso){
   const d = new Date(iso+'T12:00');
@@ -5744,7 +5974,7 @@ function openModalPagoProveedor(){
   modalEl.innerHTML = `<h3>Registrar pago — ${pr.nombre}</h3><div class="modal-sub">Se aplica a las facturas más antiguas primero. Deuda total: ${fmt(deuda)}</div>
     <div class="form-grid">
       <div class="field span2"><label>Monto a pagar ($)</label><input id="f-monto" class="mono-in" type="number" step="0.01" value="${r2(deuda)}"></div>
-      <div class="field"><label>Medio de pago</label><select id="f-forma" onchange="onMedioPagoChange()"><option>Transferencia</option><option>Efectivo</option><option>eCheq</option><option>FIMA</option></select></div>
+      <div class="field"><label>Medio de pago</label><select id="f-forma" onchange="onMedioPagoChange()">${opcionesMedioPago(MEDIOS_PAGO_REALES, MEDIOS_PAGO_REALES[0])}</select></div>
       <div class="field hidden" id="wrap-fondo"><label>Fondo que paga</label><select id="f-fondo">${fondoOptionsHTML()}</select></div>
       <div class="field span2"><label>Fecha</label><input id="f-fecha" type="date" value="${today()}"></div>
     </div>
@@ -5877,13 +6107,7 @@ function openModalCompra(preselectObraId, editId, preselectTipo){
       <div class="field" id="wrap-percep-iva"><label>Percepción de IVA en la factura ($)</label><input id="f-percep-iva" class="mono-in" type="number" step="0.01" min="0" value="${editing?(+editing.percepcionIva||0):0}" oninput="previewCompraMonto()"></div>
       <div class="field" id="wrap-percep-iibb"><label>Percepción de IIBB en la factura ($)</label><input id="f-percep-iibb" class="mono-in" type="number" step="0.01" min="0" value="${editing?(+editing.percepcionIibb||0):0}" oninput="previewCompraMonto()"></div>
       <div class="field" id="wrap-percep-gan"><label>Percepción de Ganancias en la factura ($)</label><input id="f-percep-gan" class="mono-in" type="number" step="0.01" min="0" value="${editing?(+editing.percepcionGanancias||0):0}" oninput="previewCompraMonto()"></div>
-      <div class="field" id="wrap-forma"><label>Medio de pago</label><select id="f-forma" onchange="onMedioPagoChange()">
-        <option ${medioActual==='A definir'?'selected':''}>A definir</option>
-        <option ${medioActual==='Transferencia'?'selected':''}>Transferencia</option>
-        <option ${medioActual==='Efectivo'?'selected':''}>Efectivo</option>
-        <option ${medioActual==='eCheq'?'selected':''}>eCheq</option>
-        <option ${medioActual==='FIMA'?'selected':''}>FIMA</option>
-      </select></div>
+      <div class="field" id="wrap-forma"><label>Medio de pago</label><select id="f-forma" onchange="onMedioPagoChange()">${opcionesMedioPago(MEDIOS_PAGO, medioActual||'A definir')}</select></div>
       <div class="field checkbox" id="wrap-sinfecha"><input type="checkbox" id="f-sinfecha" ${(!editing||!editing.fechaPago)?'checked':''} onchange="toggleFechaPago()"><label>Sin fecha de pago todavía</label></div>
       <div class="field ${(!editing||!editing.fechaPago)?'hidden':''}" id="wrap-fecha"><label>Fecha de pago</label><input id="f-fechapago" type="date" value="${editing&&editing.fechaPago?editing.fechaPago:''}"></div>
       <div class="field hidden" id="wrap-fondo"><label>Fondo que paga</label><select id="f-fondo">${fondoOptionsHTML(editing?editing.origenFondo:null)}</select></div>
@@ -6033,16 +6257,11 @@ function submitCompra(editId){
 function openModalFinalizarPago(pagoId){
   const p = state.pagos.find(x=>x.id===pagoId);
   const saldo = pagoSaldo(p);
-  const medioActual = ['Transferencia','Efectivo','eCheq','FIMA'].includes(p.formaPago) ? p.formaPago : 'Transferencia';
+  const medioActual = MEDIOS_PAGO_REALES.includes(p.formaPago) ? p.formaPago : MEDIOS_PAGO_REALES[0];
   modalEl.innerHTML = `<h3>Registrar pago</h3><div class="modal-sub">${p.concepto} · Total ${fmt(p.monto)} · Saldo pendiente ${fmt(saldo)}</div>
     <div class="form-grid">
       <div class="field span2"><label>Monto a pagar ($)</label><input id="f-monto" class="mono-in" type="number" step="0.01" value="${r2(saldo)}"></div>
-      <div class="field"><label>Medio de pago</label><select id="f-forma" onchange="onMedioPagoChange()">
-        <option ${medioActual==='Transferencia'?'selected':''}>Transferencia</option>
-        <option ${medioActual==='Efectivo'?'selected':''}>Efectivo</option>
-        <option ${medioActual==='eCheq'?'selected':''}>eCheq</option>
-        <option ${medioActual==='FIMA'?'selected':''}>FIMA</option>
-      </select></div>
+      <div class="field"><label>Medio de pago</label><select id="f-forma" onchange="onMedioPagoChange()">${opcionesMedioPago(MEDIOS_PAGO_REALES, medioActual)}</select></div>
       <div class="field"><label>Fecha de pago</label><input id="f-fecha" type="date" value="${p.fechaPago||today()}"></div>
       <div class="field span2 hidden" id="wrap-fondo"><label>Fondo que paga</label><select id="f-fondo">${fondoOptionsHTML()}</select></div>
     </div>
@@ -6494,7 +6713,7 @@ function estadoResultadosMes(mes){
       return;
     }
     if(p.tipo==='variable'){ x.salidas.variables += monto; x.variables += neto; return; }
-    if(p.categoria==='sueldo'){ x.salidas.sueldos += monto; x.sueldos += neto; return; }
+    if(p.categoria==='sueldo' || p.categoria==='cargasSociales'){ x.salidas.sueldos += monto; x.sueldos += neto; return; }
     x.salidas.fijos += monto; x.fijos += neto;
   });
   jornalesFimaEgresos().forEach(m=>{
@@ -6565,7 +6784,7 @@ function filasEstadoResultados(x){
     {l:'Logística', f:x=>x.costos.logistica, t:'cost', ind:true},
     {l:'Estadía de obra', f:x=>x.costos.estadia, t:'cost', ind:true},
     {l:'Otros no previstos', f:x=>x.costos.otros, t:'cost', ind:true},
-    {l:'Sueldos y jornales', f:x=>x.sueldos, t:'cost', ind:true},
+    {l:'Sueldos, jornales y cargas sociales', f:x=>x.sueldos, t:'cost', ind:true},
     {l:'− Costo de las obras', f:x=>x.costoTotal, t:'cost'},
     {l:'Margen bruto', f:x=>x.margenBruto, t:'ing', sub:true},
     {l:'− Gastos fijos de estructura', f:x=>x.fijos, t:'cost'},
@@ -6585,7 +6804,7 @@ function filasFlujo(cols){
     {l:'Total entradas', f:x=>x.totalEntradas, t:'ing', sub:true},
     {sec:'Salidas'},
     {l:'Gastos de obra', f:x=>x.salidas.obra, t:'cost', ind:true},
-    {l:'Sueldos y jornales', f:x=>x.salidas.sueldos, t:'cost', ind:true},
+    {l:'Sueldos, jornales y cargas sociales', f:x=>x.salidas.sueldos, t:'cost', ind:true},
     {l:'Gastos fijos', f:x=>x.salidas.fijos, t:'cost', ind:true},
     {l:'Gastos variables', f:x=>x.salidas.variables, t:'cost', ind:true},
     {l:'Compras de stock', f:x=>x.salidas.stock, t:'cost', ind:true},

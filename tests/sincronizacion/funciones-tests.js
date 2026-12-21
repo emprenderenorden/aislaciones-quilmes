@@ -31,7 +31,7 @@ const mesActual=new Date().toISOString().slice(0,7);
     const A=await tab(b,'nuevo.html');
     await A.evaluate(()=>{ showView('pagos'); setPagosFilter('fijo'); });
     await A.click('text=+ Agregar costo fijo');
-    await A.fill('#f-cf-nombre','Internet'); await A.selectOption('#f-cf-cat','servicios'); await A.fill('#f-cf-monto','42501'); await A.selectOption('#f-cf-forma','Transferencia'); await A.fill('#f-cf-dia','1');
+    await A.fill('#f-cf-nombre','Internet'); await A.selectOption('#f-cf-cat','servicios'); await A.fill('#f-cf-monto','42501'); await A.selectOption('#f-cf-forma','Transferencia Galicia'); await A.fill('#f-cf-dia','1');
     await A.click('#modal-content .modal-actions button.btn-primary');
     ok(await A.isVisible('.cf-grid >> text=Internet'), 'la fila "Internet" aparece en la grilla');
     const cajaAntes=await A.evaluate(()=>state.caja);
