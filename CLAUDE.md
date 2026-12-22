@@ -1913,3 +1913,33 @@ principio de `backend-AppsScript.gs`).
     y desde FIMA Obras, historial, PDF, formulario corto sin desborde, uso
     de stock, 390px. Las demás suites siguen pasando (ajustadas al selector
     "Sale de" y a las pestañas nuevas).
+- **Nuevo (22/12): vacaciones en Jornales.** Un quinto estado de día
+  (`vacaciones`, en azul — `--vac`), que se carga **solo por rango desde
+  Jornales** (botón "+ Vacaciones" o link "Vacaciones" en el historial:
+  trabajador, desde, hasta y nota opcional), nunca con un click en un día.
+  - Los días se guardan como cualquier otro día de jornales
+    (`{estado:'vacaciones', obraId:null, motivo: nota}` en `diasJSON`, con
+    `marcarEditadoDia`) — sin redeploy ni cambios al guardado. Los períodos
+    se arman juntando días seguidos (`periodosVacaciones`,
+    `vacacionesQueIncluyen`); en el formulario se listan con Editar (cambiar
+    fechas, cortar antes: los días que salen del rango quedan libres) y
+    Quitar. Si el rango pisa días ya cargados (trabajado, ausente, falta
+    justificada) avisa cuáles antes de reemplazarlos.
+  - **Bloqueo:** en la grilla semanal, en el cuadro de jornales de cada obra
+    y en la asistencia del celular esos días no se pueden cambiar (avisa
+    "se cambia desde Jornales → + Vacaciones"); en el celular la tarjeta
+    muestra "De vacaciones hasta dd/mm" sin botones. La grilla, el cuadro de
+    la obra y el selector "Asignar trabajador" marcan a quien está de
+    vacaciones hoy.
+  - **Sueldo:** el mensual (en blanco) cobra su sueldo normal y conserva el
+    presentismo (no es ausencia); el personal por día (en negro) no tiene
+    vacaciones pagas — esos días no se cobran. No suman costo a ninguna
+    obra. Columna "Vacac." en la grilla, "Vacaciones" en el historial,
+    leyenda de colores debajo de la grilla, y línea con las fechas en el
+    detalle de sueldo (quincenal y semanal, pantalla y PDF).
+  - Probado (`tests/sincronizacion/vacaciones-tests.js`, 27 pruebas): alta
+    con aviso de día pisado, sueldo y presentismo del mensual sin cambios,
+    por día sin pagar, color y bloqueo en grilla / obra / asistencia,
+    historial, detalle (quincenal y semanal), editar cortando antes,
+    vacaciones en curso, guardado en la planilla y otra pestaña, celular a
+    390px y quitar. Las demás suites siguen pasando.
