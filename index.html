@@ -7113,15 +7113,26 @@ function tablaEstadoHtml(filas, cols, money, opts={}){
 function columnasMes(mes){
   return [{h:mesLabel(mes), x:estadoResultadosMes(mes), bold:true}];
 }
+// Tarjetas de arriba de Resultados (plata real del mes, con IVA): ingresos,
+// egresos y saldo — los mismos números de computeMesResultado — y el saldo
+// pendiente de todas las facturas sin pagar, sin importar su fecha.
+function tarjetasMes(mes){
+  const r = computeMesResultado(mes), rPrev = computeMesResultado(prevMonthStr(mes));
+  const pend = state.pagos.filter(p=>pagoEstado(p)!=='pagado' && pagoSaldo(p)>MEDIO_CENTAVO);
+  return {ingresos:r.totalIngresos, egresos:r.totalEgresos, saldo:r.resultado, delta:r.resultado-rPrev.resultado,
+    nCobros:r.ingresos.length, nPagos:r.egresosPagos.length, nJornales:r.egresosJornales.length,
+    pendiente:pend.reduce((a,p)=>a+pagoSaldo(p),0), nPendientes:pend.length};
+}
 function renderEstadoResultadosMes(mes, obrasExcedidas, pendientes){
   const cols = columnasMes(mes);
   const x = cols[0].x;
   const color = (v)=> v>=0 ? 'var(--good)' : 'var(--bad)';
+  const t = tarjetasMes(mes);
   document.getElementById('res-kpi-row').innerHTML = `
-    <div class="card kpi"><div class="kpi-label">Ventas netas (sin IVA)</div><div class="kpi-value">${fmtRedondo(x.ventasNetas)}</div><div class="kpi-note">Ventas totales ${fmtRedondo(x.ventasTotales)} · ${x.cobros} cobro(s)</div></div>
-    <div class="card kpi"><div class="kpi-label">Resultado neto</div><div class="kpi-value" style="color:${color(x.resultadoNeto)};">${fmtRedondo(x.resultadoNeto)}</div><div class="kpi-note">Margen neto ${x.margenNetoPct===null?'—':pctNum(x.margenNetoPct*100)+'%'}</div></div>
-    <div class="card kpi"><div class="kpi-label">Flujo neto (plata)</div><div class="kpi-value" style="color:${color(x.flujoNeto)};">${fmtRedondo(x.flujoNeto)}</div><div class="kpi-note">Entró ${fmtRedondo(x.totalEntradas)} · salió ${fmtRedondo(x.totalSalidas)}</div></div>
-    <div class="card kpi"><div class="kpi-label">Saldo de IVA del mes</div><div class="kpi-value" style="color:${x.saldoIva>=0?'var(--bad)':'var(--good)'};">${fmtRedondo(Math.abs(x.saldoIva))}</div><div class="kpi-note">${x.saldoIva>=0?'A pagar':'A favor'}</div></div>`;
+    <div class="card kpi"><div class="kpi-label">Ingresos del mes</div><div class="kpi-value">${fmtRedondo(t.ingresos)}</div><div class="kpi-note">${t.nCobros} cobro(s)</div></div>
+    <div class="card kpi"><div class="kpi-label">Egresos del mes</div><div class="kpi-value">${fmtRedondo(t.egresos)}</div><div class="kpi-note">${t.nPagos} pago(s)${t.nJornales?` + ${t.nJornales} de jornales`:''} · sin pendientes</div></div>
+    <div class="card kpi"><div class="kpi-label">Saldo del mes</div><div class="kpi-value" style="color:${color(t.saldo)};">${fmtRedondo(t.saldo)}</div><div class="kpi-note">${t.delta>=0?'+':''}${fmtRedondo(t.delta)} vs. mes anterior</div></div>
+    <div class="card kpi"><div class="kpi-label">Pagos pendientes</div><div class="kpi-value" style="color:${t.pendiente>0?'var(--bad)':'inherit'};">${fmtRedondo(t.pendiente)}</div><div class="kpi-note">${t.nPendientes} factura(s) pendiente(s)</div></div>`;
   document.getElementById('res-er').innerHTML = tablaEstadoHtml(filasEstadoResultados(x), cols, fmt);
   document.getElementById('res-flujo').innerHTML = tablaEstadoHtml(filasFlujo(cols.filter(c=>c.x).map(c=>c.x)), cols, fmt);
   document.getElementById('res-impuestos').innerHTML = tablaEstadoHtml(filasImpuestos(), cols, fmt);
@@ -7129,6 +7140,9 @@ function renderEstadoResultadosMes(mes, obrasExcedidas, pendientes){
   const porCobrar = state.obras.filter(o=>!o.sinCobrosPendientes).reduce((a,o)=>a + Math.max(0, o.ingresos.facturado - obraCobradoCancelado(o)), 0);
   const porPagar = pendientes.reduce((a,p)=>a + pagoSaldo(p), 0);
   document.getElementById('res-indicadores').innerHTML = `
+    <div class="card kpi"><div class="kpi-label">Ventas netas (sin IVA)</div><div class="kpi-value">${fmtRedondo(x.ventasNetas)}</div><div class="kpi-note">Ventas totales ${fmtRedondo(x.ventasTotales)} · ${x.cobros} cobro(s)</div></div>
+    <div class="card kpi"><div class="kpi-label">Resultado neto</div><div class="kpi-value" style="color:${color(x.resultadoNeto)};">${fmtRedondo(x.resultadoNeto)}</div><div class="kpi-note">Del estado de resultados, después de Ganancias</div></div>
+    <div class="card kpi"><div class="kpi-label">Saldo de IVA del mes</div><div class="kpi-value" style="color:${x.saldoIva>=0?'var(--bad)':'var(--good)'};">${fmtRedondo(Math.abs(x.saldoIva))}</div><div class="kpi-note">${x.saldoIva>=0?'A pagar':'A favor'}</div></div>
     <div class="card kpi"><div class="kpi-label">Margen bruto</div><div class="kpi-value">${pctTxtI(x.margenBrutoPct)}</div><div class="kpi-note">Margen bruto sobre ventas netas</div></div>
     <div class="card kpi"><div class="kpi-label">Margen neto</div><div class="kpi-value" style="color:${x.margenNetoPct===null?'inherit':color(x.margenNetoPct)};">${pctTxtI(x.margenNetoPct)}</div><div class="kpi-note">Resultado neto sobre ventas netas</div></div>
     <div class="card kpi"><div class="kpi-label">Gastos fijos / ventas</div><div class="kpi-value">${pctTxtI(x.estructuraPct)}</div><div class="kpi-note">Gastos fijos de estructura sobre ventas netas</div></div>
@@ -7139,9 +7153,9 @@ function renderEstadoResultadosMes(mes, obrasExcedidas, pendientes){
 }
 function imprimirResultadosMes(){
   const mes = document.getElementById('res-mes').value;
-  const cols = columnasMes(mes), x = cols[0].x;
+  const cols = columnasMes(mes), x = cols[0].x, t = tarjetasMes(mes);
   const titulo = (t)=> `<h4 style="margin:16px 0 4px;font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:#6B7573;">${t}</h4>`;
-  const header = printHeaderHtml('RESULTADOS DEL MES', mesLabel(mes), [`Ventas netas ${fmt(x.ventasNetas)} · Resultado neto ${fmt(x.resultadoNeto)}`, `Flujo neto ${fmt(x.flujoNeto)}`]);
+  const header = printHeaderHtml('RESULTADOS DEL MES', mesLabel(mes), [`Ingresos ${fmt(t.ingresos)} · Egresos ${fmt(t.egresos)} · Saldo del mes ${fmt(t.saldo)}`, `Pagos pendientes ${fmt(t.pendiente)} (${t.nPendientes} factura(s))`]);
   const ind = filasIndicadores();
   abrirVentanaImpresion(`Resultados ${mes}`, `${header}
     <style>td,th{font-size:10.5px;padding:4px 6px;} .er-sec th{background:#F1F4F3;text-align:left;} .er-ind th{padding-left:16px;font-weight:400;} .subtotal-row th,.subtotal-row td{font-weight:700;} th[scope=row]{text-align:left;}</style>

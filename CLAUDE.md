@@ -1943,3 +1943,16 @@ principio de `backend-AppsScript.gs`).
     historial, detalle (quincenal y semanal), editar cortando antes,
     vacaciones en curso, guardado en la planilla y otra pestaña, celular a
     390px y quitar. Las demás suites siguen pasando.
+- **Cambio (28/12): vuelven las tarjetas de arriba en Resultados.** A pedido
+  del dueño, la fila de arriba (que desde el 17/12 mostraba ventas netas,
+  resultado neto, flujo neto y saldo de IVA) vuelve a mostrar la plata real
+  del mes, con IVA (`tarjetasMes`): **Ingresos del mes** (cobros), **Egresos
+  del mes** (pagos y jornales pagados, sin pendientes), **Saldo del mes**
+  (ingresos − egresos, con la diferencia contra el mes anterior — los mismos
+  números de `computeMesResultado`) y **Pagos pendientes**: el saldo de
+  todas las facturas sin pagar, sin importar su fecha, con la cantidad de
+  facturas como nota. Ventas netas, resultado neto y saldo de IVA pasaron a
+  "4. Indicadores"; el flujo neto se sacó de las tarjetas (es el saldo del
+  mes y sigue en el cuadro de flujo). El PDF del mes muestra esos números en
+  el encabezado. Solo de pantalla, sin backend. Probado en
+  `resultados-tests.js`; las demás suites siguen pasando.

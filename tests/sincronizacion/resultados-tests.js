@@ -82,8 +82,16 @@ function sembrar(){
     ok(/Ventas totales \(con IVA\)/.test(t) && /IVA débito/.test(t) && /Ventas netas \(sin IVA\)/.test(t) && /Impuesto a las ganancias/.test(t), 'la pantalla muestra ventas totales, IVA débito, ventas netas e impuesto a las ganancias');
     ok(await A.evaluate(()=>document.querySelectorAll('#res-er thead th').length)===2 && /Marzo 2025/.test(await A.textContent('#res-er thead')), 'muestra solo el mes elegido (sin columnas de otros meses)');
     ok(await A.evaluate(()=>!document.getElementById('res-detalle').open), 'el detalle (cobros, pagos, facturas) queda plegado');
+    const kp=await A.evaluate(()=>{ const t=tarjetasMes('2025-03'), r=computeMesResultado('2025-03');
+      const pend=state.pagos.filter(p=>pagoEstado(p)!=='pagado' && pagoSaldo(p)>0.005);
+      const labels=[...document.querySelectorAll('#res-kpi-row .kpi-label')].map(e=>e.textContent);
+      return {t, r:{i:r.totalIngresos,e:r.totalEgresos,s:r.resultado}, nP:pend.length, sP:pend.reduce((a,p)=>a+pagoSaldo(p),0), labels, nota:document.querySelectorAll('#res-kpi-row .kpi-note')[3].textContent, ind:document.getElementById('res-indicadores').textContent}; });
+    ok(kp.labels.join('|')==='Ingresos del mes|Egresos del mes|Saldo del mes|Pagos pendientes', 'arriba: ingresos, egresos, saldo del mes y pagos pendientes ('+kp.labels.join(', ')+')');
+    ok(cerca(kp.t.ingresos,kp.r.i) && cerca(kp.t.egresos,kp.r.e) && cerca(kp.t.saldo,kp.r.s) && cerca(kp.t.saldo,369000), 'ingresos, egresos y saldo = los de siempre (saldo 369.000)');
+    ok(kp.nP>0 && kp.t.nPendientes===kp.nP && cerca(kp.t.pendiente,kp.sP) && new RegExp('^'+kp.nP+' factura').test(kp.nota), `pagos pendientes: saldo de todas las facturas sin pagar (${kp.nP}, sin importar la fecha)`);
+    ok(/Ventas netas \(sin IVA\)/.test(kp.ind) && /Resultado neto/.test(kp.ind) && /Saldo de IVA/.test(kp.ind), 'ventas netas, resultado neto y saldo de IVA pasan a Indicadores');
     await A.evaluate(()=>imprimirResultadosMes());
-    ok(await A.evaluate(()=>/Estado de resultados/.test(window.__impreso) && /Flujo de fondos/.test(window.__impreso) && /Indicadores/.test(window.__impreso)), 'PDF del mes con los cuatro cuadros');
+    ok(await A.evaluate(()=>/Estado de resultados/.test(window.__impreso) && /Flujo de fondos/.test(window.__impreso) && /Indicadores/.test(window.__impreso) && /Pagos pendientes/.test(window.__impreso) && /Saldo del mes/.test(window.__impreso)), 'PDF del mes con las tarjetas y los cuatro cuadros');
     // Alícuotas editables y guardadas
     await A.evaluate(()=>openModalImpuestosConfig());
     await A.fill('#f-imp-gan','30'); await A.click('#modal-content .modal-actions button.btn-primary');
