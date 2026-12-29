@@ -474,8 +474,10 @@ const mesActual=new Date().toISOString().slice(0,7);
     // valores generales nuevos
     await A.evaluate(()=>{ showView('jornales'); });
     await A.click('text=⚙ Valores de jornales');
-    await A.fill('#f-vj-horaExtra','15000'); await A.fill('#f-vj-viaje','90000'); await A.fill('#f-vj-descuentoAusencia','50000'); await A.fill('#f-vj-presentismo','40000');
+    await A.fill('#f-vj-horaExtra','15000'); await A.fill('#f-vj-viaje','90000'); await A.fill('#f-vj-descuentoAusencia','50000');
+    ok(!(await A.isVisible('#f-vj-presentismo')), 'el presentismo ya no está en los valores generales');
     await A.click('#modal-content .modal-actions button.btn-primary');
+    for(const id of ['t1','t2']){ await A.evaluate(id=>openModalTrabajador(id), id); await A.fill('#f-trab-pres','40000'); await A.click('#modal-content .modal-actions button.btn-primary'); }
     const d1=await A.evaluate(m=>desgloseQuincena(getTrabajador('t1'),m,1), mesActual);
     ok(d1.descuentoAusencias===50000 && d1.montoHorasExtra===30000 && d1.montoViaje===90000, 'los valores generales editados se aplican (50.000 / 15.000 / 90.000)');
     ok(await A.evaluate(m=>desgloseQuincena(getTrabajador('t1'),m,2).presentismo, mesActual)===0, 'con una ausencia en el mes no cobra presentismo');
@@ -491,7 +493,7 @@ const mesActual=new Date().toISOString().slice(0,7);
     // trabajador por día
     await A.evaluate(()=>openModalTrabajador(null));
     await A.fill('#f-trab-nombre','Pedro'); await A.selectOption('#f-trab-tipo','dia');
-    ok(await A.isVisible('#f-trab-dia') && !(await A.isVisible('#f-trab-sueldo')) && !(await A.isVisible('#f-trab-val-presentismo')), 'al elegir "Por día" pide el valor por día (sin sueldo mensual ni presentismo)');
+    ok(await A.isVisible('#f-trab-dia') && !(await A.isVisible('#f-trab-sueldo')) && !(await A.isVisible('#f-trab-pres')), 'al elegir "Por día" pide el valor por día (sin sueldo mensual ni presentismo)');
     await A.fill('#f-trab-dia','45000');
     await A.click('#modal-content .modal-actions button.btn-primary');
     const pedro=await A.evaluate(()=>state.trabajadores.find(t=>t.nombre==='Pedro').id);
@@ -509,7 +511,7 @@ const mesActual=new Date().toISOString().slice(0,7);
     const s=await dump();
     const sp=s.trabajadores.find(t=>t.id===pedro), s1=s.trabajadores.find(t=>t.id==='t1');
     ok(sp.tipo==='dia' && sp.valorDia===45000 && s1.tipo==='mensual' && s1.valores.horaExtra===20000, 'tipo, valor por día y valores propios quedan guardados');
-    ok(s.datosEmpresa.valoresJornales && s.datosEmpresa.valoresJornales.horaExtra===15000 && s.datosEmpresa.valoresJornales.presentismo===40000, 'los valores generales quedan guardados');
+    ok(s.datosEmpresa.valoresJornales && s.datosEmpresa.valoresJornales.horaExtra===15000 && s1.valores.presentismo===40000, 'los valores generales y el presentismo de la persona quedan guardados');
     const B=await tab(b,'nuevo.html');
     ok(await B.evaluate(([m,id])=>desgloseQuincena(getTrabajador(id),m,1).base, [mesActual, pedro])===90000 && await B.evaluate(m=>desgloseQuincena(getTrabajador('t1'),m,1).montoHorasExtra, mesActual)===40000, 'otra pestaña recién abierta calcula igual');
     await A.close(); await B.close();

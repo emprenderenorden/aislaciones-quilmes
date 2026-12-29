@@ -255,6 +255,7 @@
   .field.checkbox label{text-transform:none;font-size:12.5px;color:var(--ink);}
   .modal-actions{display:flex;justify-content:flex-end;gap:10px;margin-top:20px;}
   .modal.modal-ancho{max-width:1180px;}
+  .pres-ops{display:flex;flex-direction:column;gap:10px;margin:6px 0 12px;} .pres-op{display:flex;gap:8px;align-items:flex-start;font-size:14px;line-height:1.35;cursor:pointer;} .pres-op input{margin-top:3px;} .pres-man{color:var(--accent,#7a1f2b);font-size:11px;}
   .imp-resumen{display:flex;flex-wrap:wrap;gap:16px;font-size:13px;margin-bottom:10px;}
   .imp-wrap{overflow-x:auto;border:1px solid var(--line);border-radius:10px;max-height:62vh;overflow-y:auto;}
   .imp-t{width:100%;border-collapse:collapse;font-size:12.5px;}
@@ -675,7 +676,7 @@
       </div>
     </div>
     <div class="card card-table"><table>
-      <thead><tr><th>Personal</th><th>Puesto</th><th class="num">Sueldo mensual</th><th class="num">Sueldo diario</th><th class="num">Días trabajados</th><th class="num">Días ausentes</th><th class="num" title="Faltas justificadas">Faltas justif.</th><th class="num">Vacaciones</th><th class="num">Horas extra</th><th class="num">Viaje</th><th class="num">Bonos</th><th class="num">Adelantos</th><th class="num">1ª quincena (transf.)</th><th class="num">2ª quincena (efvo.)</th><th class="num">Sueldo a cobrar</th><th></th></tr></thead>
+      <thead><tr><th>Personal</th><th>Puesto</th><th class="num">Sueldo mensual</th><th class="num">Sueldo diario</th><th class="num">Días trabajados</th><th class="num">Días ausentes</th><th class="num" title="Faltas justificadas">Faltas justif.</th><th class="num">Vacaciones</th><th class="num">Horas extra</th><th class="num">Viaje</th><th class="num">Bonos</th><th class="num">Presentismo</th><th class="num">Adelantos</th><th class="num">1ª quincena (transf.)</th><th class="num">2ª quincena (efvo.)</th><th class="num">Sueldo a cobrar</th><th></th></tr></thead>
       <tbody id="jornales-historial-body"></tbody>
     </table></div>
   </div>
@@ -1199,6 +1200,23 @@ const tieneValor = (v)=> v!==undefined && v!==null && v!=='' && !isNaN(+v);
 // Se guarda dentro de `valores` (valores.pagoSemanal = 1) para viajar en el
 // mismo configJSON que el backend ya conserva, sin redeploy.
 const esPagoSemanal = (t)=> !!(t && esPorDia(t) && t.valores && +t.valores.pagoSemanal===1);
+// Presentismo: monto propio de cada trabajador mensual (valores.presentismo,
+// en Editar trabajador; sin monto = no cobra). Ya no hay presentismo general.
+// Por mes se puede forzar a mano (valores.presentismoMes[mes] = {modo:'pagar',
+// monto} | {modo:'no'}); sin eso es automático según las faltas del mes.
+const presentismoTrabajador = (t)=> (!t || esPorDia(t) || !t.valores || !tieneValor(t.valores.presentismo)) ? 0 : Math.max(0, +t.valores.presentismo);
+const presentismoManual = (t, mes)=> (t && !esPorDia(t) && t.valores && t.valores.presentismoMes && t.valores.presentismoMes[mes]) || null;
+function presentismoDelMes(t, mes){
+  if(!t || esPorDia(t)) return {aplica:false, monto:0, modo:'auto', ausentes:0, montoConf:0};
+  const montoConf = presentismoTrabajador(t);
+  const man = presentismoManual(t, mes);
+  const ausentes = diasDelMes(t.id, mes).ausente;
+  if(man && man.modo==='pagar') return {aplica:true, monto:Math.max(0,+man.monto||0), modo:'pagar', ausentes, montoConf};
+  if(man && man.modo==='no') return {aplica:true, monto:0, modo:'no', ausentes, montoConf};
+  if(!(montoConf>0)) return {aplica:false, monto:0, modo:'auto', ausentes, montoConf};
+  const gana = ausentes <= (+valoresJornales().faltasPermitidas||0);
+  return {aplica:true, monto: gana?montoConf:0, modo:'auto', ausentes, montoConf};
+}
 function valorJornal(trabajador, clave){
   const propio = trabajador && trabajador.valores ? trabajador.valores[clave] : undefined;
   return tieneValor(propio) ? +propio : (+valoresJornales()[clave] || 0);
@@ -3373,10 +3391,9 @@ function desgloseQuincena(trabajador, mes, q){
   const totalBonos = bonos.reduce((a,b)=>a+(Number(b.monto)||0),0);
   const valorAusencia = porDia ? 0 : valorJornal(trabajador, 'descuentoAusencia');
   const descuentoAusencias = Math.min(base, dias.ausente*valorAusencia);
-  const montoPresentismoConf = porDia ? 0 : valorJornal(trabajador, 'presentismo');
-  const ausentesMes = q===2 && montoPresentismoConf>0 ? diasDelMes(trabajador.id, mes).ausente : 0;
-  const ganaPresentismo = q===2 && montoPresentismoConf>0 && ausentesMes <= (+valoresJornales().faltasPermitidas||0);
-  const presentismo = ganaPresentismo ? montoPresentismoConf : 0;
+  const pres = q===2 ? presentismoDelMes(trabajador, mes) : {aplica:false, monto:0, modo:'auto', ausentes:0};
+  const presentismo = pres.monto;
+  const ausentesMes = pres.ausentes;
   const subtotal = base - descuentoAusencias + horas*valorHora + diasViaje*valorViaje + totalBonos + presentismo;
   const totalAdelantos = adelantos.reduce((a,p)=>a+p.monto,0);
   const descuentoAdelantos = Math.min(subtotal, totalAdelantos);
@@ -3388,7 +3405,7 @@ function desgloseQuincena(trabajador, mes, q){
     topeAusencias: dias.ausente*valorAusencia > base,
     horasExtra: horas, valorHora, montoHorasExtra: horas*valorHora,
     diasViaje, valorViaje, montoViaje: diasViaje*valorViaje,
-    presentismoAplica: q===2 && montoPresentismoConf>0, presentismo, ausentesMes,
+    presentismoAplica: pres.aplica, presentismoModo: pres.modo, presentismo, ausentesMes,
     bonos, totalBonos,
     adelantos, totalAdelantos, topeAdelantos: totalAdelantos > subtotal,
     total: subtotal - descuentoAdelantos,
@@ -3495,7 +3512,7 @@ function desgloseSueldoHtml(t, mes){
         ? `Obra ${getObra(h.obraId)?.code||''}: ${fmtHoras(h.horas)} h cargadas sin fecha (cuentan en el inicio de la obra, ${fmtDiaMes(h.fecha)}) — ${fmt(h.horas*d.valorHora)}`
         : `${fmtDiaMes(h.fecha)} · obra ${getObra(h.obraId)?.code||''}: ${fmtHoras(h.horas)} h${h.nota?' — '+escHtml(h.nota):''} — ${fmt(h.horas*d.valorHora)}`)).join('')}
       ${fila(`Días de viaje (${d.diasViaje} × ${fmt(d.valorViaje)})`, d.montoViaje, '+ ')}
-      ${d.presentismoAplica ? fila(d.presentismo ? 'Presentismo del mes' : `Presentismo del mes — no corresponde (${d.ausentesMes} ausencia${d.ausentesMes===1?'':'s'} en el mes)`, d.presentismo, '+ ') : ''}
+      ${d.presentismoAplica ? fila(d.presentismoModo==='pagar' ? 'Presentismo del mes (cargado a mano)' : d.presentismoModo==='no' ? 'Presentismo del mes — no se paga (elegido a mano)' : d.presentismo ? 'Presentismo del mes' : `Presentismo del mes — no corresponde (${d.ausentesMes} ausencia${d.ausentesMes===1?'':'s'} en el mes)`, d.presentismo, '+ ') : ''}
       ${d.bonos.map(b=>fila(`Bono obra ${getObra(b.obraId)?.code||''}${b.nota?' — '+b.nota:''}`, Number(b.monto)||0, '+ ')).join('')}
       ${d.adelantos.length ? d.adelantos.map(a=>fila(`Adelanto del ${fmtFecha(a.fechaPago||a.fechaFactura)}${a.nota?' — '+a.nota:''}`, a.monto, '− ')).join('') : fila('Adelantos', 0, '− ')}
       ${d.topeAdelantos?`<tr><td colspan="2" style="color:#6B7573;font-size:11.5px;">Los adelantos superan lo que cobra en la quincena: queda en $0.</td></tr>`:''}
@@ -3834,6 +3851,37 @@ function eliminarAdelanto(pagoId, trabajadorId, mes){
   eliminarGasto(pagoId); // pide confirmación y le devuelve la plata a la caja/fondo
   if(state.pagos.length!==antes) openModalDetalleSueldo(trabajadorId, mes);
 }
+function openModalPresentismo(trabajadorId, mes){
+  const t = getTrabajador(trabajadorId); if(!t || esPorDia(t)) return;
+  const man = presentismoManual(t, mes);
+  const modo = man ? man.modo : 'auto';
+  const conf = presentismoTrabajador(t);
+  const ausentes = diasDelMes(t.id, mes).ausente, permitidas = +valoresJornales().faltasPermitidas||0;
+  const autoTxt = conf>0 ? (ausentes<=permitidas ? `le corresponde ${fmt(conf)} (${ausentes} ausencia${ausentes===1?'':'s'} en el mes)` : `no le corresponde: ${ausentes} ausencia${ausentes===1?'':'s'} en el mes (se permiten ${permitidas})`) : 'no tiene monto de presentismo cargado (Editar trabajador)';
+  const op = (v, txt)=>`<label class="pres-op"><input type="radio" name="f-pres-modo" value="${v}" ${modo===v?'checked':''} onchange="document.getElementById('wrap-pres-monto').classList.toggle('hidden', this.value!=='pagar')"> ${txt}</label>`;
+  modalEl.innerHTML = `<h3>Presentismo — ${escHtml(t.nombre)}</h3>
+    <div class="modal-sub">${mesLabel(mes)} · se cobra en la 2ª quincena. No se carga a ninguna obra.</div>
+    <div class="pres-ops">
+      ${op('auto', `Automático (según faltas) — ${autoTxt}`)}
+      ${op('pagar', 'Pagar este mes')}
+      ${op('no', 'No pagar este mes')}
+    </div>
+    <div class="form-grid ${modo==='pagar'?'':'hidden'}" id="wrap-pres-monto"><div class="field"><label>Monto</label><input id="f-pres-monto" class="mono-in" type="number" step="0.01" min="0" value="${man&&man.modo==='pagar'?(+man.monto||0):(conf||'')}"></div></div>
+    <div class="modal-actions"><button class="btn btn-ghost" onclick="closeModal()">Cancelar</button><button class="btn btn-primary" onclick="submitPresentismo('${trabajadorId}','${mes}')">Guardar</button></div>`;
+  overlay.classList.add('open');
+}
+function submitPresentismo(trabajadorId, mes){
+  const t = getTrabajador(trabajadorId); if(!t) return;
+  const modo = (document.querySelector('input[name="f-pres-modo"]:checked')||{}).value || 'auto';
+  let monto = 0;
+  if(modo==='pagar'){ monto = r2(+document.getElementById('f-pres-monto').value||0); if(!(monto>0)){ alert('Ingresá el monto del presentismo.'); return; } }
+  t.valores = {...(t.valores||{})};
+  const porMes = {...(t.valores.presentismoMes||{})};
+  if(modo==='auto') delete porMes[mes]; else porMes[mes] = modo==='pagar' ? {modo, monto} : {modo};
+  if(Object.keys(porMes).length) t.valores.presentismoMes = porMes; else delete t.valores.presentismoMes;
+  marcarEditado('trabajadores', t.id);
+  closeModal(); renderAll(); toast('Presentismo actualizado');
+}
 function sueldoACobrar(trabajador, mes){
   const {q1, q2} = sueldoPorQuincena(trabajador, mes);
   return q1+q2;
@@ -3846,8 +3894,8 @@ function renderJornalesHistorial(){
   ids.sort((a,b)=> getTrabajador(a).nombre.localeCompare(getTrabajador(b).nombre));
 
   const body = document.getElementById('jornales-historial-body');
-  if(!ids.length){ body.innerHTML = `<tr class="empty-row"><td colspan="16">No hay personal cargado</td></tr>`; return; }
-  let granT=0, granA=0, granJ=0, granVac=0, granV=0, granB=0, granAd=0, granQ1=0, granQ2=0;
+  if(!ids.length){ body.innerHTML = `<tr class="empty-row"><td colspan="17">No hay personal cargado</td></tr>`; return; }
+  let granT=0, granA=0, granJ=0, granVac=0, granV=0, granB=0, granP=0, granAd=0, granQ1=0, granQ2=0;
   body.innerHTML = ids.map(id=>{
     const t = getTrabajador(id);
     const {trabajado, ausente, justificada, vacaciones} = diasDelMes(id, mes);
@@ -3857,9 +3905,10 @@ function renderJornalesHistorial(){
     const {q1, q2} = sueldoPorQuincena(t, mes);
     const adelantos = adelantosDeQuincena(id, mes, 1).concat(adelantosDeQuincena(id, mes, 2)).reduce((a,p)=>a+p.monto,0);
     const bonos = bonosDeQuincena(id, mes, 1).concat(bonosDeQuincena(id, mes, 2)).reduce((a,b)=>a+(Number(b.monto)||0),0);
-    granT+=trabajado; granA+=ausente; granJ+=(esPorDia(t)?0:justificada); granVac+=vacaciones; granV+=viaje; granB+=bonos; granAd+=adelantos; granQ1+=q1; granQ2+=q2;
-    return `<tr><td style="font-weight:600;">${t.nombre}</td><td>${t.puesto}</td><td class="num">${esPorDia(t)?'<span style="color:var(--muted);">Por día</span>':fmt(t.sueldoMensual||0)}</td><td class="num">${fmt(diario)}</td><td class="num">${trabajado}</td><td class="num">${esPorDia(t)?'—':ausente}</td><td class="num">${esPorDia(t)?'—':justificada}</td><td class="num" title="${esPorDia(t)?'Por día: las vacaciones no se pagan':'Cobra el sueldo normal'}">${vacaciones}</td><td class="num">${horasExtra}</td><td class="num">${fmt(viaje)}</td><td class="num">${fmt(bonos)}</td><td class="num">${adelantos?'− '+fmt(adelantos):fmt(0)}</td><td class="num">${fmt(q1)}</td><td class="num">${fmt(q2)}</td><td class="num">${fmt(q1+q2)}</td><td><span class="link-btn" onclick="openModalDetalleSueldo('${id}','${mes}')">Detalle</span> · <span class="link-btn" onclick="openModalObrasTrabajador('${id}','${mes}')">Ver obras</span> · <span class="link-btn" onclick="openModalVacaciones('${id}')">Vacaciones</span> · <span class="link-btn" onclick="openModalTrabajador('${id}')">Editar</span></td></tr>`;
-  }).join('') + `<tr class="subtotal-row"><td colspan="4">Total general</td><td class="num">${granT}</td><td class="num">${granA}</td><td class="num">${granJ}</td><td class="num">${granVac}</td><td></td><td class="num">${fmt(granV)}</td><td class="num">${fmt(granB)}</td><td class="num">${granAd?'− '+fmt(granAd):fmt(0)}</td><td class="num">${fmt(granQ1)}</td><td class="num">${fmt(granQ2)}</td><td class="num">${fmt(granQ1+granQ2)}</td><td></td></tr>`;
+    const pres = presentismoDelMes(t, mes);
+    granT+=trabajado; granA+=ausente; granJ+=(esPorDia(t)?0:justificada); granVac+=vacaciones; granV+=viaje; granB+=bonos; granP+=pres.monto; granAd+=adelantos; granQ1+=q1; granQ2+=q2;
+    return `<tr><td style="font-weight:600;">${t.nombre}</td><td>${t.puesto}</td><td class="num">${esPorDia(t)?'<span style="color:var(--muted);">Por día</span>':fmt(t.sueldoMensual||0)}</td><td class="num">${fmt(diario)}</td><td class="num">${trabajado}</td><td class="num">${esPorDia(t)?'—':ausente}</td><td class="num">${esPorDia(t)?'—':justificada}</td><td class="num" title="${esPorDia(t)?'Por día: las vacaciones no se pagan':'Cobra el sueldo normal'}">${vacaciones}</td><td class="num">${horasExtra}</td><td class="num">${fmt(viaje)}</td><td class="num">${fmt(bonos)}</td><td class="num">${esPorDia(t)?'—':`${fmt(pres.monto)}${pres.modo!=='auto'?' <span class="pres-man" title="Cargado a mano para este mes">✎</span>':''}<br><span class="link-btn" style="font-size:11.5px;" onclick="openModalPresentismo('${id}','${mes}')">Cambiar</span>`}</td><td class="num">${adelantos?'− '+fmt(adelantos):fmt(0)}</td><td class="num">${fmt(q1)}</td><td class="num">${fmt(q2)}</td><td class="num">${fmt(q1+q2)}</td><td><span class="link-btn" onclick="openModalDetalleSueldo('${id}','${mes}')">Detalle</span> · <span class="link-btn" onclick="openModalObrasTrabajador('${id}','${mes}')">Ver obras</span> · <span class="link-btn" onclick="openModalVacaciones('${id}')">Vacaciones</span> · <span class="link-btn" onclick="openModalTrabajador('${id}')">Editar</span></td></tr>`;
+  }).join('') + `<tr class="subtotal-row"><td colspan="4">Total general</td><td class="num">${granT}</td><td class="num">${granA}</td><td class="num">${granJ}</td><td class="num">${granVac}</td><td></td><td class="num">${fmt(granV)}</td><td class="num">${fmt(granB)}</td><td class="num">${fmt(granP)}</td><td class="num">${granAd?'− '+fmt(granAd):fmt(0)}</td><td class="num">${fmt(granQ1)}</td><td class="num">${fmt(granQ2)}</td><td class="num">${fmt(granQ1+granQ2)}</td><td></td></tr>`;
 }
 function diasPorObra(trabajadorId, mes){
   const porObra = {};
@@ -3902,6 +3951,7 @@ function openModalTrabajador(id){
       <div class="field"><label>Puesto</label><select id="f-trab-puesto">${puestos.map(p=>`<option ${existing&&existing.puesto===p?'selected':''}>${p}</option>`).join('')}</select></div>
       <div class="field"><label>Tipo</label><select id="f-trab-tipo" onchange="onTipoTrabajadorChange()"><option value="mensual" ${!esPorDia(existing)?'selected':''}>Mensual (en blanco)</option><option value="dia" ${esPorDia(existing)?'selected':''}>Por día (en negro)</option></select></div>
       <div class="field" id="wrap-trab-sueldo"><label>Sueldo mensual</label><input id="f-trab-sueldo" class="cell-input mono-in" type="number" step="0.01" min="0" value="${existing?(existing.sueldoMensual||0):0}"></div>
+      <div class="field solo-mensual"><label>Presentismo mensual ($)</label><input id="f-trab-pres" class="cell-input mono-in" type="number" step="0.01" min="0" placeholder="Sin presentismo" value="${existing&&existing.valores&&tieneValor(existing.valores.presentismo)&&+existing.valores.presentismo>0?existing.valores.presentismo:''}"></div>
       <div class="field hidden" id="wrap-trab-dia"><label>Valor por día trabajado</label><input id="f-trab-dia" class="cell-input mono-in" type="number" step="0.01" min="0" value="${existing?(existing.valorDia||0):0}"></div>
       <div class="field hidden" id="wrap-trab-frec"><label>Se le paga</label><select id="f-trab-frec"><option value="quincenal" ${!esPagoSemanal(existing)?'selected':''}>Por quincena</option><option value="semanal" ${esPagoSemanal(existing)?'selected':''}>Por semana</option></select></div>
     </div>
@@ -3936,7 +3986,6 @@ const CAMPOS_VALORES_JORNALES = [
   {clave:'horaExtra', label:'Hora extra ($ por hora)'},
   {clave:'viaje', label:'Viaje ($ por día trabajado en obra de viaje)'},
   {clave:'descuentoAusencia', label:'Descuento por día ausente ($)', soloMensual:true},
-  {clave:'presentismo', label:'Presentismo ($ por mes)', soloMensual:true},
   {clave:'faltasPermitidas', label:'Faltas permitidas en el mes para cobrar presentismo'},
 ];
 const sueldoTrabajadorTxt = (t)=> esPorDia(t) ? `Por día ${fmt(t.valorDia||0)}${esPagoSemanal(t)?' · se paga por semana':''}` : `Sueldo mensual ${fmt(t.sueldoMensual||0)}`;
@@ -3948,7 +3997,7 @@ function openModalValoresJornales(){
     <div class="form-grid">
       ${CAMPOS_VALORES_JORNALES.map(c=>`<div class="field"><label>${c.label}${c.soloMensual?' — solo mensuales':''}</label><input id="f-vj-${c.clave}" class="mono-in" type="number" step="${c.clave==='faltasPermitidas'?'1':'0.01'}" min="0" value="${v[c.clave]}"></div>`).join('')}
     </div>
-    <div class="modal-sub" style="margin-top:6px;">El presentismo se suma en la 2ª quincena de cada mes, a los trabajadores mensuales que no faltaron más que lo permitido. Con $0 no se aplica.</div>
+    <div class="modal-sub" style="margin-top:6px;">El monto del presentismo es de cada persona (Editar trabajador). Se suma solo en la 2ª quincena a quien no faltó más que lo permitido; en el historial de Jornales se puede cambiar a mano para un mes.</div>
     <div class="modal-actions"><button class="btn btn-ghost" onclick="closeModal()">Cancelar</button><button class="btn btn-primary" onclick="submitValoresJornales()">Guardar</button></div>`;
   overlay.classList.add('open');
 }
@@ -4003,6 +4052,11 @@ function submitTrabajador(id){
     if(el && el.value!=='' && !(c.soloMensual && tipo==='dia')) valores[c.clave] = r2(Math.max(0, +el.value||0));
   });
   if(tipo==='dia' && document.getElementById('f-trab-frec').value==='semanal') valores.pagoSemanal = 1;
+  if(tipo==='mensual'){
+    const pres = +document.getElementById('f-trab-pres').value||0; if(pres>0) valores.presentismo = r2(pres);
+    const previo = id && getTrabajador(id) && getTrabajador(id).valores;
+    if(previo && previo.presentismoMes && Object.keys(previo.presentismoMes).length) valores.presentismoMes = previo.presentismoMes;
+  }
   if(tipo==='mensual') CARGAS_SOCIALES.forEach(([k])=>{ const v = +document.getElementById('f-trab-cs-'+k).value||0; if(v>0) valores[k] = r2(v); });
   const datos = {nombre, puesto, tipo, sueldoMensual, valorDia, valores};
   if(id){ Object.assign(getTrabajador(id), datos); marcarEditado('trabajadores', id); }

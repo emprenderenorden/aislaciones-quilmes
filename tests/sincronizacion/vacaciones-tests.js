@@ -28,9 +28,9 @@ const esperarGuardado=async p=>{ await p.waitForTimeout(1200); await p.waitForFu
   await withServer(async()=>{
     const A=await tab(b);
     await A.evaluate(()=>{
-      const ana=getTrabajador('t1'); ana.sueldoMensual=1000000; ana.tipo='mensual';
+      const ana=getTrabajador('t1'); ana.sueldoMensual=1000000; ana.tipo='mensual'; ana.valores={...(ana.valores||{}), presentismo:50000};
       const beto=getTrabajador('t2'); beto.tipo='dia'; beto.valorDia=40000;
-      state.datosEmpresa.valoresJornales={...VALORES_JORNALES_DEFAULT, presentismo:50000};
+      state.datosEmpresa.valoresJornales={...VALORES_JORNALES_DEFAULT};
       setDiaEn('t1','2026-11-05',{estado:'trabajado',obraId:'ob1'});
       setDiaEn('t2','2026-11-02',{estado:'trabajado',obraId:'ob1'});
       setDiaEn('t2','2026-11-03',{estado:'trabajado',obraId:'ob1'});

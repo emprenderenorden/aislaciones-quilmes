@@ -2012,3 +2012,35 @@ principio de `backend-AppsScript.gs`).
     caja, no más de lo que hay), importar con saldo a favor sin saldo, fecha
     futura programada, otra pestaña y 390px. Las demás suites siguen
     pasando.
+- **Cambio (29/12): presentismo por trabajador y cambio a mano por mes.** La
+  persona de jornales lo cargaba a mano como bono (que obliga a elegir una
+  obra y le carga el costo). La app ya lo calculaba solo, pero el monto
+  general de "⚙ Valores de jornales" nunca se había cargado ($0 en la
+  planilla), así que nunca se sumaba.
+  - **Monto de cada persona** en Editar trabajador, junto al sueldo:
+    "Presentismo mensual ($)" (`valores.presentismo`, solo mensuales; vacío =
+    no cobra). Se sacó el presentismo de "⚙ Valores de jornales" (ahí quedan
+    las faltas permitidas, para todos) y de "Valores propios". Un monto
+    general viejo, si lo hubiera, ya no se usa. El personal por día sigue sin
+    presentismo.
+  - **Automático:** en la 2ª quincena, a quien tiene monto y no faltó más que
+    lo permitido (las faltas justificadas y las vacaciones no cuentan).
+  - **Cambio a mano por mes** (columna "Presentismo" del historial de
+    Jornales → "Cambiar", `openModalPresentismo`): Automático (explica si le
+    corresponde y por qué) / Pagar este mes (con su monto propuesto, editable)
+    / No pagar este mes. Se guarda en `valores.presentismoMes[mes]`; volver a
+    Automático lo borra. Editar el trabajador lo conserva.
+  - Todo pasa por `presentismoDelMes(t, mes)`, que usa `desgloseQuincena`:
+    suma a la 2ª quincena, al detalle de sueldo (pantalla y PDF, con "cargado
+    a mano" / "no se paga (elegido a mano)") y a la fila de jornales de
+    Costos fijos. No se carga a ninguna obra.
+  - Sin redeploy: viaja en `configJSON` del trabajador. Ojo: si ya se
+    cargaron presentismos como bono, hay que borrarlos (se pagarían dos
+    veces).
+  - Probado (`tests/sincronizacion/presentismo-tests.js`, 24 pruebas): sin
+    monto no cobra, campo en el formulario (oculto para por día), automático
+    con y sin faltas, columna e historial, Pagar a mano aunque faltó, solo
+    ese mes, No pagar, detalle de sueldo, total de la 2ª quincena, editar el
+    trabajador lo conserva, volver a Automático, no suma a la obra, guardado,
+    otra pestaña y 390px. Las demás suites siguen pasando (`funciones` y
+    `vacaciones` ajustadas al presentismo por persona).
