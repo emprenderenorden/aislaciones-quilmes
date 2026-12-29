@@ -2003,7 +2003,7 @@ principio de `backend-AppsScript.gs`).
     favor.
   - Sin backend: las marcas viajan dentro de los pagos realizados del gasto,
     que el backend ya guarda.
-  - Probado (`tests/sincronizacion/importar-pagos-tests.js`, 40 pruebas;
+  - Probado (`tests/sincronizacion/importar-pagos-tests.js`, 37 pruebas;
     necesita `npm i -g xlsx@0.18.5`): plantilla vacía, búsqueda por factura,
     por concepto y por importe, cuenta no reconocida, fecha inválida, botón
     bloqueado, corregir/destildar/elegir a mano, registro (caja, FIMA,
