@@ -20,3 +20,10 @@ node resultados-tests.js  # Resultados del mes y Resumen anual: estado de result
 ```
 
 (`nuevo.html` / `viejo.html` son copias generadas — no se commitean.)
+
+## `importar-pagos-tests.js`
+
+Prueba "Importar pagos" (planilla de Xubio). Además de Playwright necesita
+SheetJS instalado global (`npm i -g xlsx@0.18.5`): la app lo carga de cdnjs y
+la prueba lo sirve local en su lugar; también lo usa para armar las planillas
+de prueba.

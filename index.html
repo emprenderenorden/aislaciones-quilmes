@@ -254,6 +254,20 @@
   .filtro-estados label{display:inline-flex;align-items:center;gap:6px;font-size:13px;text-transform:none;letter-spacing:0;color:var(--ink);font-weight:500;cursor:pointer;}
   .field.checkbox label{text-transform:none;font-size:12.5px;color:var(--ink);}
   .modal-actions{display:flex;justify-content:flex-end;gap:10px;margin-top:20px;}
+  .modal.modal-ancho{max-width:1180px;}
+  .imp-resumen{display:flex;flex-wrap:wrap;gap:16px;font-size:13px;margin-bottom:10px;}
+  .imp-wrap{overflow-x:auto;border:1px solid var(--line);border-radius:10px;max-height:62vh;overflow-y:auto;}
+  .imp-t{width:100%;border-collapse:collapse;font-size:12.5px;}
+  .imp-t th{position:sticky;top:0;background:var(--surface);text-align:left;font-size:11px;text-transform:uppercase;letter-spacing:.03em;color:var(--muted);padding:8px;border-bottom:1px solid var(--line);z-index:1;}
+  .imp-t td{padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:top;}
+  .imp-t td.num,.imp-t th.num{text-align:right;white-space:nowrap;}
+  .imp-t tr.imp-error td{background:#FBEDEC;}
+  .imp-t tr.imp-aviso td{background:#FDF6E7;}
+  .imp-t tr.imp-omitida td{opacity:.55;}
+  .imp-sel{max-width:170px;font-size:12.5px;}
+  .imp-gasto{min-width:240px;} .imp-gasto .combo-input{width:100%;font-size:12.5px;}
+  .imp-msgs{min-width:200px;font-size:12px;}
+  .imp-err{color:var(--bad);} .imp-av{color:#9A6B10;} .imp-msgs .imp-ok{color:var(--good);}
   .hidden{display:none !important;}
 
   .summary-line{display:flex;justify-content:space-between;padding:6px 0;font-size:13px;}
@@ -713,6 +727,9 @@
       <div><h1>Pagos</h1><div class="sub">Lo que se debe, lo que se paga cada viernes y el historial</div></div>
       <div class="topbar-actions">
         <button class="btn btn-ghost hidden" id="btn-pdf-pagos" onclick="imprimirPagos()" title="Abrir para imprimir o guardar como PDF">⬇ Descargar PDF</button>
+        <button class="btn btn-ghost" onclick="descargarPlantillaPagos()" title="Planilla vacía (columnas de Xubio + IVA) para cargar los pagos">⬇ Plantilla de pagos</button>
+        <button class="btn btn-ghost" onclick="abrirImportarPagos()" title="Subir la planilla con los pagos realizados">⬆ Importar pagos</button>
+        <input type="file" id="imp-pagos-input" accept=".xlsx,.xls" style="display:none" onchange="handleImportarPagos(event)">
         <button class="btn btn-primary" onclick="registrarPagoDesdePestana()">+ Cargar gasto</button>
       </div>
     </div>
@@ -764,7 +781,7 @@
     <div class="hidden" id="pagos-table-proveedor-detalle">
       <span class="link-btn" onclick="setPagosFilter('proveedores')">← Volver a proveedores</span>
       <div class="topbar" style="margin-top:10px;">
-        <div><h1 id="proveedor-detalle-nombre" style="font-size:18px;">—</h1><div class="sub">Total adeudado: <b id="proveedor-detalle-deuda" class="mono">$ 0</b></div></div>
+        <div><h1 id="proveedor-detalle-nombre" style="font-size:18px;">—</h1><div class="sub">Total adeudado: <b id="proveedor-detalle-deuda" class="mono">$ 0</b><span id="proveedor-detalle-afavor"></span></div></div>
         <div class="topbar-actions"><button class="btn btn-ghost" onclick="openModalEditarProveedor(state.selectedProveedorId)">Editar datos</button><button class="btn btn-primary" onclick="openModalPagoProveedor()">Pagar al proveedor</button></div>
       </div>
       <div class="card" id="proveedor-detalle-contacto" style="margin-bottom:16px;font-size:12.5px;color:var(--muted);"></div>
@@ -1858,7 +1875,21 @@ const getProveedor = (id)=> state.proveedores.find(p=>p.id===id);
 // Un pago con "aplicado:false" es un compromiso a fecha futura (ej: cheque
 // diferido) que todavía no salió de la caja/fondo — por eso no cuenta como
 // plata efectivamente pagada hasta que se aplica (ver reconciliarPagosProgramados).
-const pagoMontoPagado = (p)=> (p.pagosRealizados||[]).filter(x=>x.aplicado!==false).reduce((a,x)=>a+x.monto,0);
+// Saldo a favor con un proveedor: si se le paga más que el saldo de su
+// factura, el excedente queda anotado en el mismo gasto como un pago con
+// `aFavor:true` (salió plata, pero no cancela esta factura ni es costo). Se
+// usa después pagando otra factura suya con "Saldo a favor" (`deSaldoAFavor:
+// true`: cancela la factura y es costo, pero no sale plata). El saldo de cada
+// proveedor se calcula siempre de esas dos marcas (saldoAFavorProveedor).
+const pagoMontoPagado = (p)=> (p.pagosRealizados||[]).filter(x=>x.aplicado!==false && !x.aFavor).reduce((a,x)=>a+x.monto,0);
+const SALDO_A_FAVOR = 'Saldo a favor';
+function saldoAFavorProveedor(provId){
+  if(!provId) return 0;
+  let s = 0;
+  state.pagos.forEach(p=>{ if(p.proveedorId!==provId) return;
+    (p.pagosRealizados||[]).forEach(x=>{ if(x.aplicado===false) return; if(x.aFavor) s += +x.monto||0; if(x.deSaldoAFavor) s -= +x.monto||0; }); });
+  return s < MEDIO_CENTAVO ? 0 : r2(s);
+}
 const pagoSaldo = (p)=>{ const s = p.monto - pagoMontoPagado(p); return s < MEDIO_CENTAVO ? 0 : s; };
 const pagoEstado = (p)=>{
   const pagado = pagoMontoPagado(p);
@@ -2097,7 +2128,7 @@ function obraImpuestoPctPresupuesto(o, clave){
 // de sus gastos que no fueron en efectivo (débito).
 function obraBaseDebCred(o){
   const cobros = (o.ingresosList||[]).filter(i=>i.medioPago!=='Efectivo').reduce((a,i)=>a + (+i.monto||0), 0);
-  const pagos = pagosDeObra(o).reduce((a,p)=>a + (p.pagosRealizados||[]).filter(r=>r.aplicado!==false && r.formaPago!=='Efectivo').reduce((b,r)=>b + (+r.monto||0), 0), 0);
+  const pagos = pagosDeObra(o).reduce((a,p)=>a + (p.pagosRealizados||[]).filter(r=>r.aplicado!==false && r.formaPago!=='Efectivo' && !r.deSaldoAFavor).reduce((b,r)=>b + (+r.monto||0), 0), 0);
   return cobros + pagos;
 }
 function obraImpuestoReal(o, clave, base){
@@ -5045,8 +5076,8 @@ function reasignarPagosOcComprada(o){
   const porClave = new Map();
   viejos.forEach(p=>(p.pagosRealizados||[]).forEach(pr=>{
     const aplicado = pr.aplicado!==false;
-    const k = [pr.fecha, pr.fondo||'', pr.formaPago||'', aplicado].join('|');
-    const e = porClave.get(k) || {fecha:pr.fecha, fondo:pr.fondo||null, formaPago:pr.formaPago, aplicado, monto:0};
+    const k = [pr.fecha, pr.fondo||'', pr.formaPago||'', aplicado, pr.aFavor?1:0, pr.deSaldoAFavor?1:0].join('|');
+    const e = porClave.get(k) || {fecha:pr.fecha, fondo:pr.fondo||null, formaPago:pr.formaPago, aplicado, monto:0, ...(pr.aFavor?{aFavor:true}:{}), ...(pr.deSaldoAFavor?{deSaldoAFavor:true}:{})};
     e.monto += pr.monto; porClave.set(k, e);
   }));
   const entradas = [...porClave.values()].map(e=>({...e, resto:e.monto}));
@@ -5071,8 +5102,8 @@ function reasignarPagosOcComprada(o){
     entradas.forEach(e=>{
       const m = ultimo ? r2(e.resto) : r2(e.monto*share); e.resto -= m;
       if(m<MEDIO_CENTAVO) return;
-      p.pagosRealizados.push({fecha:e.fecha, monto:m, fondo:e.fondo, formaPago:e.formaPago, aplicado:e.aplicado});
-      if(!e.aplicado) return;
+      p.pagosRealizados.push({fecha:e.fecha, monto:m, fondo:e.fondo, formaPago:e.formaPago, aplicado:e.aplicado, ...(e.aFavor?{aFavor:true}:{}), ...(e.deSaldoAFavor?{deSaldoAFavor:true}:{})});
+      if(!e.aplicado || e.deSaldoAFavor) return;
       if(e.fondo) state.movimientosFima.push({id:newId('fm'), fecha:e.fecha, fondo:e.fondo, obraId:p.obraId, concepto:p.concepto, tipo:'out', monto:m});
       else state.caja -= m;
     });
@@ -5291,6 +5322,265 @@ function programarParaViernes(pagoId){
   if(!yaHayPagoReal && viernes>today()) aplicarCompromisoDePago(p, viernes, p.formaPago, p.origenFondo||null);
   marcarEditado('pagos', p.id);
   renderAll(); toast(`Pasado al viernes ${fmtFecha(viernes)}`);
+}
+/* ======================= IMPORTAR PAGOS (EXCEL) =======================
+   El tesorero sube los pagos todos juntos con la planilla de Xubio (mismas
+   columnas, "Aplicación/Nro de factura" y una columna "IVA" al final: Más
+   IVA = pago en blanco, Sin IVA = en negro o costo fijo). Cada fila se
+   aplica a un gasto ya cargado: por número de factura o, si no tiene (costos
+   fijos, pagos en negro), por proveedor/concepto e importe. Antes de
+   registrar se muestra una vista previa donde se corrige la cuenta o el
+   gasto de cada fila. Cada pago se registra igual que "Pagar" (descuenta
+   caja o el fondo FIMA; fecha futura → programado). Si se paga más que el
+   saldo de la factura, el excedente queda como saldo a favor del proveedor.
+   Las retenciones las hace el fisco solas: no cambian montos, se guardan
+   como nota del pago. */
+const IMP_COLUMNAS = ['Fecha *','Nombre del proveedor *','Número de pago *','Cuenta contable *','Importe *','Retención','Número de comprobante','Importe ISAR','Importe retenido','Observaciones','Aplicación/Nro de factura','IVA'];
+const impState = { filas:[], archivo:'' };
+function descargarPlantillaPagos(){
+  if(typeof XLSX==='undefined'){ alert('No se pudo cargar el lector de Excel. Revisá la conexión a internet y volvé a intentar.'); return; }
+  const ws = XLSX.utils.aoa_to_sheet([IMP_COLUMNAS]);
+  ws['!cols'] = [12,30,18,26,14,26,22,14,16,30,24,10].map(w=>({wch:w}));
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'Pagos');
+  XLSX.writeFile(wb, 'plantilla-pagos.xlsx');
+}
+function abrirImportarPagos(){ const inp = document.getElementById('imp-pagos-input'); inp.value=''; inp.click(); }
+// "A-00003-00012345" y "0003-00012345" son la misma factura: se comparan los
+// grupos de números sin ceros adelante.
+const impClaveFactura = (t)=> (String(t||'').match(/\d+/g)||[]).map(n=>String(+n)).join('-');
+function impNumero(v){
+  if(typeof v==='number') return v;
+  let t = String(v||'').replace(/[$\s]/g,'').replace(/^US/i,'');
+  if(!t) return 0;
+  if(t.includes(',') && t.includes('.')) t = t.lastIndexOf(',')>t.lastIndexOf('.') ? t.replace(/\./g,'').replace(',','.') : t.replace(/,/g,'');
+  else if(t.includes(',')) t = t.replace(',','.');
+  const n = +t; return isNaN(n) ? NaN : n;
+}
+function impFecha(v){
+  if(v===''||v==null) return '';
+  if(typeof v==='number'){ const d = new Date(Date.UTC(1899,11,30) + Math.round(v)*86400000); return d.toISOString().slice(0,10); }
+  if(v instanceof Date && !isNaN(v)) return new Date(v.getTime()+12*3600000).toISOString().slice(0,10);
+  const t = String(v).trim();
+  let m = t.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/); if(m) return impFechaValida(`${m[1]}-${m[2].padStart(2,'0')}-${m[3].padStart(2,'0')}`);
+  m = t.match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{2,4})$/);
+  if(m){ const y = m[3].length===2 ? '20'+m[3] : m[3]; return impFechaValida(`${y}-${m[2].padStart(2,'0')}-${m[1].padStart(2,'0')}`); }
+  return '';
+}
+function impFechaValida(iso){ const d = new Date(iso+'T12:00:00Z'); return !isNaN(d) && d.toISOString().slice(0,10)===iso ? iso : ''; }
+// "Cuenta contable" de Xubio → de dónde sale en la app.
+function impCuentaASalida(txt){
+  const t = normTexto(txt); if(!t) return '';
+  if(t.includes('saldo a favor')) return SALDO_A_FAVOR;
+  if(t.includes('fima')){
+    const f = Object.entries(fondoLabel).find(([k,l])=>t.includes(normTexto(l)) || t.includes(normTexto(k)));
+    return f ? 'FIMA|'+f[0] : '';
+  }
+  const b = BANCOS.find(b=>t.includes(normTexto(b)) || (b==='BBVA' && t.includes('frances')));
+  if(b) return 'Transferencia '+b;
+  if(t.includes('caja') || t.includes('efectivo')) return 'Efectivo';
+  return '';
+}
+function impSalidaTxt(v){
+  if(!v) return '';
+  if(v===SALDO_A_FAVOR) return 'Saldo a favor del proveedor';
+  if(v.startsWith('FIMA|')) return 'FIMA · '+(fondoLabel[v.slice(5)]||'');
+  return salidaTxt(v);
+}
+const impNombreCoincide = (a, b)=>{ a = normTexto(a); b = normTexto(b); return !!a && !!b && (a===b || (a.length>=3 && b.length>=3 && (a.includes(b) || b.includes(a)))); };
+function impBuscarGasto(f){
+  const prov = (p)=> getProveedor(p.proveedorId)?.nombre || '';
+  const delProveedor = (p)=> impNombreCoincide(prov(p), f.proveedor);
+  if(f.aplicacion){
+    const clave = impClaveFactura(f.aplicacion);
+    let c = clave ? state.pagos.filter(p=>p.numeroFactura && impClaveFactura(p.numeroFactura)===clave) : [];
+    if(c.length>1 && f.proveedor){ const c2 = c.filter(delProveedor); if(c2.length) c = c2; }
+    if(c.length>1){ const c2 = c.filter(p=>pagoSaldo(p)>=MEDIO_CENTAVO); if(c2.length) c = c2; }
+    if(c.length===1) return {pagoId:c[0].id, motivo:'Por número de factura', candidatos:c.map(p=>p.id)};
+    return {pagoId:'', motivo: c.length ? `Hay ${c.length} gastos con la factura ${f.aplicacion}: elegí cuál` : `No se encontró la factura ${f.aplicacion}`, candidatos:c.map(p=>p.id)};
+  }
+  const c = state.pagos.filter(p=>pagoSaldo(p)>=MEDIO_CENTAVO && f.proveedor && (delProveedor(p) || normTexto(p.concepto).includes(normTexto(f.proveedor))));
+  const exactos = c.filter(p=>Math.abs(pagoSaldo(p)-f.importe)<0.01);
+  if(exactos.length===1) return {pagoId:exactos[0].id, motivo:'Por proveedor e importe', candidatos:c.map(p=>p.id)};
+  if(c.length===1) return {pagoId:c[0].id, motivo:'Único gasto pendiente de '+f.proveedor, candidatos:c.map(p=>p.id)};
+  // Sin saldo pendiente: ¿ya se pagó ese mismo día por ese importe? (planilla
+  // que se vuelve a subir) — se muestra como ya registrada.
+  const yaPagado = state.pagos.find(p=>f.proveedor && (delProveedor(p) || normTexto(p.concepto).includes(normTexto(f.proveedor))) && impYaRegistrado({pagoId:p.id, fecha:f.fecha, importe:f.importe}));
+  if(!c.length && yaPagado) return {pagoId:yaPagado.id, motivo:'Ya pagado', candidatos:[yaPagado.id]};
+  return {pagoId:'', motivo: c.length ? `Hay ${c.length} gastos pendientes posibles: elegí cuál` : 'No se encontró un gasto pendiente: elegilo', candidatos:c.map(p=>p.id)};
+}
+// Ya hay un pago igual registrado en ese gasto (misma fecha e importe): la
+// planilla probablemente ya se subió.
+function impYaRegistrado(f){
+  const p = state.pagos.find(x=>x.id===f.pagoId); if(!p) return false;
+  const delDia = (p.pagosRealizados||[]).filter(x=>x.fecha===f.fecha);
+  return delDia.length>0 && Math.abs(delDia.reduce((a,x)=>a+(+x.monto||0),0) - f.importe) < 0.01;
+}
+function handleImportarPagos(ev){
+  const file = ev.target.files && ev.target.files[0]; if(!file) return;
+  ev.target.value = ''; // así se puede volver a elegir el mismo archivo
+  if(typeof XLSX==='undefined'){ alert('No se pudo cargar el lector de Excel. Revisá la conexión a internet y volvé a intentar.'); return; }
+  const reader = new FileReader();
+  reader.onload = (e)=>{
+    try{
+      const wb = XLSX.read(new Uint8Array(e.target.result), {type:'array'});
+      const ws = wb.Sheets['Pagos'] || wb.Sheets[wb.SheetNames[0]];
+      const filas = XLSX.utils.sheet_to_json(ws, {header:1, raw:true, defval:''});
+      impCargarFilas(filas, file.name);
+    } catch(err){ alert('No se pudo leer el archivo: '+err.message); }
+  };
+  reader.readAsArrayBuffer(file);
+}
+function impCargarFilas(filas, archivo){
+  const ih = filas.findIndex(r=>r.some(c=>normTexto(c).startsWith('fecha')) && r.some(c=>normTexto(c).startsWith('importe')));
+  if(ih<0){ alert('No se encontró la fila de títulos (Fecha, Nombre del proveedor, Importe…). Usá la plantilla de pagos.'); return; }
+  const tit = filas[ih].map(c=>normTexto(c).replace(/\*/g,'').trim());
+  const col = (fn)=> tit.findIndex(fn);
+  const C = {
+    fecha: col(t=>t.startsWith('fecha')), proveedor: col(t=>t.includes('proveedor')), numeroPago: col(t=>t.startsWith('numero de pago') || t.startsWith('nro de pago')),
+    cuenta: col(t=>t.startsWith('cuenta')), importe: col(t=>t==='importe'), retencion: col(t=>t==='retencion'), comprobante: col(t=>t.includes('comprobante')),
+    isar: col(t=>t.includes('isar')), retenido: col(t=>t.includes('retenido')), obs: col(t=>t.startsWith('observ')), aplicacion: col(t=>t.startsWith('aplicacion')), iva: col(t=>t==='iva'),
+  };
+  if(C.importe<0) C.importe = col(t=>t.startsWith('importe') && !t.includes('isar') && !t.includes('retenido'));
+  const v = (r,k)=> C[k]>=0 ? r[C[k]] : '';
+  const txt = (r,k)=> String(v(r,k)??'').trim();
+  impState.archivo = archivo;
+  impState.filas = filas.slice(ih+1).map((r,i)=>({r, n: ih+i+2})).filter(({r})=>r.some(c=>String(c).trim()!=='')).map(({r,n})=>{
+    const f = {n, fecha: impFecha(v(r,'fecha')), fechaTxt: txt(r,'fecha'), proveedor: txt(r,'proveedor'), numeroPago: txt(r,'numeroPago'), cuentaTxt: txt(r,'cuenta'),
+      importe: impNumero(v(r,'importe')), retencion: txt(r,'retencion'), comprobante: txt(r,'comprobante'), isar: impNumero(v(r,'isar'))||0, retenido: impNumero(v(r,'retenido'))||0,
+      obs: txt(r,'obs'), aplicacion: txt(r,'aplicacion'), iva: txt(r,'iva')};
+    f.salida = impCuentaASalida(f.cuentaTxt);
+    Object.assign(f, impBuscarGasto(f));
+    f.duplicado = !!f.pagoId && !!f.fecha && impYaRegistrado(f);
+    f.incluir = !f.duplicado;
+    return f;
+  });
+  if(!impState.filas.length){ alert('La planilla no tiene pagos cargados debajo de los títulos.'); return; }
+  impAbrirVistaPrevia();
+}
+// Revisa las filas en orden (dos filas del mismo gasto o del mismo
+// proveedor se descuentan una tras otra).
+function impValidar(){
+  const saldo = {}, credito = {};
+  const saldoDe = (p)=> saldo[p.id] ?? (saldo[p.id] = pagoSaldo(p));
+  const creditoDe = (id)=> credito[id] ?? (credito[id] = saldoAFavorProveedor(id));
+  return impState.filas.map(f=>{
+    const res = {errores:[], avisos:[], excedente:0};
+    if(f.duplicado) res.avisos.push('Ya hay un pago igual registrado en este gasto (misma fecha e importe): puede que la planilla ya se haya subido');
+    if(!f.fecha) res.errores.push(f.fechaTxt ? `Fecha no válida (${f.fechaTxt})` : 'Falta la fecha');
+    if(!(f.importe>0)) res.errores.push('Falta el importe o no es válido');
+    if(!f.salida) res.errores.push(f.cuentaTxt ? `No se reconoce la cuenta "${f.cuentaTxt}": elegí de dónde sale` : 'Falta la cuenta: elegí de dónde sale');
+    const p = state.pagos.find(x=>x.id===f.pagoId);
+    if(!p) res.errores.push(f.motivo || 'Elegí el gasto');
+    if(p && f.importe>0 && f.incluir){
+      const s = saldoDe(p);
+      const provNom = getProveedor(p.proveedorId)?.nombre;
+      if(f.salida===SALDO_A_FAVOR){
+        const cr = creditoDe(p.proveedorId);
+        if(!p.proveedorId) res.errores.push('El gasto no tiene proveedor: no puede pagarse con saldo a favor');
+        else if(f.importe>cr+MEDIO_CENTAVO) res.errores.push(`El saldo a favor de ${provNom} es ${fmt(cr)}`);
+        else if(f.importe>s+MEDIO_CENTAVO) res.errores.push(`El saldo de la factura es ${fmt(s)}: con saldo a favor no se puede pagar de más`);
+        else { credito[p.proveedorId] = cr - f.importe; saldo[p.id] = s - f.importe; }
+      } else {
+        const ex = f.importe - s;
+        if(ex>=MEDIO_CENTAVO){
+          if(!p.proveedorId) res.errores.push(`Paga ${fmt(ex)} más que el saldo del gasto (${fmt(s)}) y el gasto no tiene proveedor para dejarle saldo a favor`);
+          else { res.excedente = ex; res.avisos.push(`Paga ${fmt(ex)} más que el saldo de la factura (${fmt(s)}): queda como saldo a favor de ${provNom}`); credito[p.proveedorId] = creditoDe(p.proveedorId) + ex; }
+        }
+        saldo[p.id] = Math.max(0, s - f.importe);
+      }
+      if(f.fecha && f.fecha>today()) res.avisos.push('Fecha futura: queda programado y la plata se descuenta ese día');
+    }
+    res.estado = !f.incluir ? 'omitida' : (res.errores.length ? 'error' : (res.avisos.length ? 'aviso' : 'ok'));
+    return res;
+  });
+}
+function impOpcionesGasto(f){
+  const lab = (p)=>{ const pr = getProveedor(p.proveedorId); return {value:p.id, label:`${pr?pr.nombre:'Sin proveedor'} — ${p.concepto}`, sub:[p.numeroFactura, p.obraId?getObra(p.obraId)?.code:destinoPagoTxt(p), 'saldo '+fmt(pagoSaldo(p))].filter(Boolean).join(' · ')}; };
+  const ids = new Set(f.candidatos||[]); if(f.pagoId) ids.add(f.pagoId);
+  const prim = state.pagos.filter(p=>ids.has(p.id));
+  const resto = state.pagos.filter(p=>!ids.has(p.id) && pagoSaldo(p)>=MEDIO_CENTAVO).sort((a,b)=>(getProveedor(a.proveedorId)?.nombre||'~').localeCompare(getProveedor(b.proveedorId)?.nombre||'~','es'));
+  return [...prim, ...resto].map(lab);
+}
+function impAbrirVistaPrevia(){
+  modalEl.classList.add('modal-ancho');
+  modalEl.innerHTML = `<h3>Importar pagos</h3><div class="modal-sub">${escHtml(impState.archivo)} · Revisá cada fila: de qué cuenta sale y a qué gasto se aplica. Las filas en rojo no se registran hasta corregirlas o destildarlas.</div>
+    <div id="imp-resumen" class="imp-resumen"></div>
+    <div class="imp-wrap"><table class="imp-t"><thead><tr><th></th><th>Fila</th><th>Fecha</th><th>Proveedor / Nº pago</th><th>IVA</th><th class="num">Importe</th><th>Sale de</th><th>Se aplica a</th><th>Resultado</th></tr></thead><tbody id="imp-body"></tbody></table></div>
+    <div class="modal-actions"><button class="btn btn-ghost" onclick="closeModal()">Cancelar</button><button class="btn btn-primary" id="imp-registrar" onclick="impRegistrar()">Registrar pagos</button></div>`;
+  overlay.classList.add('open');
+  impRender();
+}
+function impRender(){
+  const val = impValidar();
+  const opcSalida = (v)=>{
+    const lista = [...BANCOS.map(b=>'Transferencia '+b), 'Efectivo', ...Object.keys(fondoLabel).map(k=>'FIMA|'+k), SALDO_A_FAVOR];
+    return `<option value="" ${!v?'selected':''}>— Elegí —</option>` + lista.map(m=>`<option value="${m}" ${v===m?'selected':''}>${impSalidaTxt(m)}</option>`).join('');
+  };
+  document.getElementById('imp-body').innerHTML = impState.filas.map((f,i)=>{
+    const r = val[i];
+    const msgs = [...r.errores.map(m=>`<div class="imp-err">✕ ${m}</div>`), ...r.avisos.map(m=>`<div class="imp-av">⚠ ${m}</div>`)].join('') || `<div class="imp-ok">✓ ${f.motivo||'Listo'}</div>`;
+    const p = state.pagos.find(x=>x.id===f.pagoId);
+    const queda = (r.estado==='ok'||r.estado==='aviso') && p ? `<div class="sub" style="font-size:11.5px;">${f.salida===SALDO_A_FAVOR?'Sin movimiento de plata · ':''}Factura de ${fmt(p.monto)}</div>` : '';
+    return `<tr class="imp-${r.estado}"><td><input type="checkbox" ${f.incluir?'checked':''} onchange="impSet(${i},'incluir',this.checked)" aria-label="Registrar fila ${f.n}"></td><td class="mono">${f.n}</td><td class="mono">${f.fecha?fmtFecha(f.fecha):escHtml(f.fechaTxt||'—')}</td>
+      <td><b>${escHtml(f.proveedor||'—')}</b>${f.numeroPago?`<div class="sub" style="font-size:11.5px;">Pago ${escHtml(f.numeroPago)}</div>`:''}${f.aplicacion?`<div class="sub" style="font-size:11.5px;">Factura ${escHtml(f.aplicacion)}</div>`:''}</td>
+      <td>${escHtml(f.iva||'—')}</td><td class="num">${f.importe>0?fmt(f.importe):'—'}</td>
+      <td><select onchange="impSet(${i},'salida',this.value)" class="imp-sel">${opcSalida(f.salida)}</select>${f.cuentaTxt?`<div class="sub" style="font-size:11px;">Planilla: ${escHtml(f.cuentaTxt)}</div>`:''}</td>
+      <td class="imp-gasto">${comboHTML('imp-g-'+i, impOpcionesGasto(f), f.pagoId, {placeholder:'Buscá proveedor, concepto o factura…', onchange:(v)=>impSet(i,'pagoId',v)})}${queda}</td>
+      <td class="imp-msgs">${msgs}</td></tr>`;
+  }).join('');
+  const incl = val.filter(r=>r.estado!=='omitida');
+  const nErr = incl.filter(r=>r.estado==='error').length;
+  const nOk = incl.length - nErr;
+  const total = impState.filas.reduce((a,f,i)=>a + (val[i].estado!=='omitida' && f.importe>0 ? f.importe : 0), 0);
+  const aFavor = val.reduce((a,r)=>a + (r.estado!=='omitida' ? r.excedente : 0), 0);
+  document.getElementById('imp-resumen').innerHTML = `<span><b>${impState.filas.length}</b> fila${impState.filas.length===1?'':'s'}</span><span><b>${nOk}</b> para registrar · ${fmt(total)}</span>${nErr?`<span class="imp-err"><b>${nErr}</b> con error</span>`:''}${aFavor>=MEDIO_CENTAVO?`<span class="imp-av">${fmt(aFavor)} quedan como saldo a favor</span>`:''}`;
+  const btn = document.getElementById('imp-registrar');
+  btn.disabled = !!nErr || !incl.length;
+  btn.textContent = nErr ? `Corregí o destildá ${nErr} fila${nErr===1?'':'s'}` : `Registrar ${incl.length} pago${incl.length===1?'':'s'}`;
+}
+function impSet(i, campo, valor){
+  const f = impState.filas[i]; if(!f) return;
+  f[campo] = valor;
+  if(campo==='pagoId'){ f.motivo = valor ? 'Elegido a mano' : 'Elegí el gasto'; f.duplicado = !!valor && !!f.fecha && impYaRegistrado(f); }
+  impRender();
+}
+function impRegistrar(){
+  const val = impValidar();
+  const filas = impState.filas.filter((f,i)=>val[i].estado==='ok' || val[i].estado==='aviso');
+  if(!filas.length || val.some(r=>r.estado==='error')) return;
+  const limpiados = new Set();
+  let n = 0;
+  filas.forEach(f=>{
+    const p = state.pagos.find(x=>x.id===f.pagoId); if(!p) return;
+    if(!limpiados.has(p.id)){ p.pagosRealizados = (p.pagosRealizados||[]).filter(x=>x.aplicado!==false); limpiados.add(p.id); }
+    const ret = (f.retencion || f.retenido) ? `Retención${f.retencion?' '+f.retencion:''}${f.retenido?': '+fmt(f.retenido):''}${f.isar?' (ISAR '+fmt(f.isar)+')':''}${f.comprobante?' · comprobante '+f.comprobante:''}` : '';
+    const extra = {importado:true, ...(f.numeroPago?{numeroPago:f.numeroPago}:{}), ...((f.obs||ret)?{nota:[f.obs, ret].filter(Boolean).join(' · ')}:{})};
+    const importe = r2(f.importe);
+    if(f.salida===SALDO_A_FAVOR){
+      p.pagosRealizados.push({fecha:f.fecha, monto:importe, fondo:null, formaPago:SALDO_A_FAVOR, aplicado:true, deSaldoAFavor:true, ...extra});
+    } else {
+      const [formaPago, fondo] = f.salida.startsWith('FIMA|') ? ['FIMA', f.salida.slice(5)] : [f.salida, null];
+      const aplicado = f.fecha<=today();
+      const saldo = pagoSaldo(p);
+      const aplica = r2(Math.min(importe, saldo)), excedente = r2(importe - aplica);
+      const entradas = [];
+      if(aplica>=MEDIO_CENTAVO) entradas.push({fecha:f.fecha, monto:aplica, fondo, formaPago, aplicado, ...extra});
+      if(excedente>=MEDIO_CENTAVO) entradas.push({fecha:f.fecha, monto:excedente, fondo, formaPago, aplicado, aFavor:true, ...extra});
+      entradas.forEach(e=>{
+        p.pagosRealizados.push(e);
+        if(!aplicado) return;
+        if(fondo) state.movimientosFima.push({id:newId('fm'), fecha:f.fecha, fondo, obraId:p.obraId, concepto:p.concepto, tipo:'out', monto:e.monto});
+        else state.caja -= e.monto;
+      });
+      p.formaPago = formaPago; p.fechaPago = f.fecha;
+      if(fondo) p.origenFondo = fondo;
+    }
+    marcarEditado('pagos', p.id);
+    n++;
+  });
+  recomputeFondos();
+  closeModal(); renderAll(); toast(`${n} pago${n===1?'':'s'} registrado${n===1?'':'s'}`);
 }
 function renderPagos(){
   const f = state.pagosFilter;
@@ -5834,6 +6124,7 @@ function pvCuentaDe(formaPago, fondo){
   if(fondo || formaPago==='FIMA') return 'fima-'+(fondo||'otros');
   if(formaPago==='Efectivo') return 'efectivo';
   if(!formaPago || formaPago==='A definir') return 'adefinir';
+  if(formaPago===SALDO_A_FAVOR) return 'saldofavor';
   const b = BANCOS.find(b=>formaPago==='Transferencia '+b);
   return b ? 'banco-'+b.toLowerCase() : 'banco'; // "banco" = transferencia/eCheq vieja sin banco
 }
@@ -5847,6 +6138,7 @@ function pvMedioDeCuenta(k){
 function pvCuentaLabel(k){
   const f = PV_CUENTAS_FIJAS.find(c=>c[0]===k); if(f) return f[1];
   if(k==='adefinir') return 'Medio a definir';
+  if(k==='saldofavor') return 'Saldo a favor del proveedor';
   if(k==='banco') return 'Banco sin especificar';
   if(k.startsWith('fima-')) return 'FIMA · '+(fondoLabel[k.slice(5)]||k.slice(5));
   if(k.startsWith('libre')) return pvState.libres[+k.slice(5)]?.nombre || '';
@@ -5860,9 +6152,9 @@ function pagosDelViernes(fecha){
   state.pagos.forEach(p=>{
     const prov = getProveedor(p.proveedorId);
     const base = {pagoId:p.id, tipo:p.tipo, prov:prov?prov.nombre:'Sin proveedor', concepto:p.concepto, obra:p.obraId?(getObra(p.obraId)?.code||''):'', factura:p.numeroFactura||'', oc:p.numeroOC||''};
-    const delDia = (p.pagosRealizados||[]).filter(x=>x.fecha===fecha);
+    const delDia = (p.pagosRealizados||[]).filter(x=>x.fecha===fecha && !x.deSaldoAFavor);
     if(delDia.length){
-      (p.pagosRealizados||[]).forEach((x,idx)=>{ if(x.fecha!==fecha) return;
+      (p.pagosRealizados||[]).forEach((x,idx)=>{ if(x.fecha!==fecha || x.deSaldoAFavor) return;
         out.push({...base, idx, aplicado:x.aplicado!==false, monto:+x.monto||0, cuenta:pvCuentaDe(x.formaPago||p.formaPago, x.fondo), estado: x.aplicado===false?'Programado':'Pagado'}); });
     } else if(p.fechaPago===fecha && pagoSaldo(p)>0){
       out.push({...base, idx:-1, aplicado:false, monto:pagoSaldo(p), cuenta:pvCuentaDe(p.formaPago, p.origenFondo), estado: pagoEstado(p)==='parcial'?'Parcial (saldo)':'Pendiente'});
@@ -6086,7 +6378,8 @@ function renderProveedoresLista(){
   document.getElementById('proveedores-body').innerHTML = state.proveedores.length ? state.proveedores.map(pr=>{
     const facturas = state.pagos.filter(p=>p.proveedorId===pr.id && pagoEstado(p)!=='pagado');
     const deuda = facturas.reduce((a,p)=>a+pagoSaldo(p),0);
-    return `<tr><td style="font-weight:600;">${pr.nombre}</td><td class="num">${facturas.length}</td><td class="num">${fmt(deuda)}</td><td><span class="link-btn" onclick="openProveedorDetalle('${pr.id}')">Ver detalle →</span> · <span class="link-btn" onclick="openModalEditarProveedor('${pr.id}')">Editar datos</span></td></tr>`;
+    const aFavor = saldoAFavorProveedor(pr.id);
+    return `<tr><td style="font-weight:600;">${pr.nombre}${aFavor?`<div class="sub" style="font-size:12px;color:var(--good);font-weight:500;">Saldo a favor: ${fmt(aFavor)}</div>`:''}</td><td class="num">${facturas.length}</td><td class="num">${fmt(deuda)}</td><td><span class="link-btn" onclick="openProveedorDetalle('${pr.id}')">Ver detalle →</span> · <span class="link-btn" onclick="openModalEditarProveedor('${pr.id}')">Editar datos</span></td></tr>`;
   }).join('') : `<tr class="empty-row"><td colspan="4">Todavía no hay proveedores cargados</td></tr>`;
 }
 function openProveedorDetalle(id){ state.selectedProveedorId = id; renderPagos(); }
@@ -6094,6 +6387,8 @@ function renderProveedorDetalle(id){
   const pr = getProveedor(id); if(!pr) return;
   document.getElementById('proveedor-detalle-nombre').textContent = pr.nombre;
   document.getElementById('proveedor-detalle-deuda').textContent = fmt(proveedorDeuda(id));
+  const aFavor = saldoAFavorProveedor(id);
+  document.getElementById('proveedor-detalle-afavor').innerHTML = aFavor ? ` · Saldo a favor: <b class="mono" style="color:var(--good);">${fmt(aFavor)}</b> <span style="font-size:11.5px;">(se usa al pagar una factura suya eligiendo "Saldo a favor")</span>` : '';
   const contactoParts = [pr.cuit?`CUIT ${pr.cuit}`:null, pr.telefono?`Tel. ${pr.telefono}`:null, pr.email?pr.email:null].filter(Boolean);
   document.getElementById('proveedor-detalle-contacto').textContent = contactoParts.length ? contactoParts.join(' · ') : 'Sin CUIT/teléfono/mail cargados — usá "Editar datos" para completarlos.';
   const facturas = state.pagos.filter(p=>p.proveedorId===id).sort((a,b)=>(a.fechaPago||'').localeCompare(b.fechaPago||''));
@@ -6107,7 +6402,7 @@ function renderProveedorDetalle(id){
 
 /* ======================= MODALS ======================= */
 const overlay = document.getElementById('overlay'); const modalEl = document.getElementById('modal-content');
-function closeModal(){ overlay.classList.remove('open'); modalEl.innerHTML=''; }
+function closeModal(){ overlay.classList.remove('open'); modalEl.innerHTML=''; modalEl.classList.remove('modal-ancho'); }
 overlay.addEventListener('click', e=>{ if(e.target===overlay) closeModal(); });
 
 function proveedorOptionsHTML(selectedId){
@@ -6182,6 +6477,7 @@ function salidaFieldHtml(forma, fondo, opts={}){
   if(forma && forma!=='FIMA' && !lista.includes(forma)) h += `<option value="${forma}" selected>${medioPagoTxt(forma)}</option>`;
   if(forma==='FIMA' && !fondoLabel[fondo]) h += `<option value="FIMA|" selected>FIMA (sin fondo)</option>`;
   h += Object.entries(fondoLabel).map(([k,l])=>`<option value="FIMA|${k}" ${val==='FIMA|'+k?'selected':''}>FIMA · ${l}</option>`).join('');
+  if(opts.saldoAFavor>=MEDIO_CENTAVO) h += `<option value="${SALDO_A_FAVOR}">Saldo a favor del proveedor (${fmt(opts.saldoAFavor)})</option>`;
   return `<div class="field" id="${opts.wrapId||'wrap-forma'}"><label>${opts.label||'Sale de'}</label><select id="f-salida" onchange="onMedioPagoChange()">${h}</select><input type="hidden" id="f-forma"><input type="hidden" id="f-fondo"></div>`;
 }
 function onMedioPagoChange(){
@@ -6481,7 +6777,7 @@ function openModalFinalizarPago(pagoId){
   modalEl.innerHTML = `<h3>Pagar</h3><div class="modal-sub">${p.concepto} · Total ${fmt(p.monto)} · Saldo pendiente ${fmt(saldo)}</div>
     <div class="form-grid">
       <div class="field span2"><label>Monto a pagar ($)</label><input id="f-monto" class="mono-in" type="number" step="0.01" value="${r2(saldo)}"></div>
-      ${salidaFieldHtml(medioActual, p.origenFondo, {conADefinir:false})}
+      ${salidaFieldHtml(medioActual, p.origenFondo, {conADefinir:false, saldoAFavor:saldoAFavorProveedor(p.proveedorId)})}
       <div class="field"><label>Fecha de pago</label><input id="f-fecha" type="date" value="${p.fechaPago||today()}"></div>
 
     </div>
@@ -6499,6 +6795,16 @@ function submitFinalizarPago(pagoId){
   const formaPago = document.getElementById('f-forma').value;
   const fecha = document.getElementById('f-fecha').value || today();
   const fondo = formaPago==='FIMA' ? document.getElementById('f-fondo').value : null;
+  if(formaPago===SALDO_A_FAVOR){
+    const credito = saldoAFavorProveedor(p.proveedorId);
+    if(credito<MEDIO_CENTAVO){ alert('Este proveedor no tiene saldo a favor.'); return; }
+    if(monto>credito+MEDIO_CENTAVO){ alert(`El saldo a favor del proveedor es ${fmt(credito)}. Pagá hasta ese monto con el saldo a favor y el resto desde otra cuenta.`); return; }
+    p.pagosRealizados = (p.pagosRealizados||[]).filter(x=>x.aplicado!==false);
+    p.pagosRealizados.push({fecha, monto, fondo:null, formaPago, aplicado:true, deSaldoAFavor:true});
+    marcarEditado('pagos', pagoId);
+    closeModal(); renderAll(); toast('Pago registrado con saldo a favor');
+    return;
+  }
   const esFutura = fecha > today();
   p.formaPago = formaPago;
   p.fechaPago = fecha;
@@ -6548,7 +6854,7 @@ function reconciliarPagosProgramados(){
 // (borra los egresos de FIMA que generó) y le saca todos los pagos
 // registrados, aplicados o programados.
 function revertirAplicacionesPago(p){
-  const aplicados = (p.pagosRealizados||[]).filter(pr=>pr.aplicado!==false);
+  const aplicados = (p.pagosRealizados||[]).filter(pr=>pr.aplicado!==false && !pr.deSaldoAFavor);
   aplicados.forEach(pr=>{
     if(!pr.fondo) state.caja += pr.monto;
   });
@@ -6626,7 +6932,7 @@ function eliminarGasto(pagoId){
   if(!confirm(advertencia)) return;
   if(tienePagoReal){
     p.pagosRealizados.forEach(pr=>{
-      if(!pr.fondo) state.caja += pr.monto;
+      if(!pr.fondo && !pr.deSaldoAFavor) state.caja += pr.monto;
     });
     state.movimientosFima = state.movimientosFima.filter(m=>{
       const ligado = p.pagosRealizados.some(pr=>pr.fondo && m.tipo==='out' && m.fondo===pr.fondo && m.obraId===p.obraId && m.concepto===p.concepto && m.monto===pr.monto);
@@ -6757,7 +7063,7 @@ function jornalesFimaEgresos(){
 function fimaAportes(){ return state.movimientosFima.filter(m=>m.tipo==='in'); }
 function computeMesResultado(mes){
   const ingresos = allIngresosList().filter(i=>i.fecha.slice(0,7)===mes);
-  const egresosPagos = allPagoEventos().filter(ev=>ev.fecha.slice(0,7)===mes);
+  const egresosPagos = allPagoEventos().filter(ev=>ev.fecha.slice(0,7)===mes && !ev.deSaldoAFavor); // usar saldo a favor no mueve plata
   const egresosJornales = jornalesFimaEgresos().filter(m=>m.fecha.slice(0,7)===mes);
   const totalIngresos = ingresos.reduce((a,i)=>a+i.monto,0);
   const totalEgresos = egresosPagos.reduce((a,ev)=>a+ev.monto,0) + egresosJornales.reduce((a,m)=>a+m.monto,0);
@@ -6922,7 +7228,11 @@ function estadoResultadosMes(mes){
   }));
   allPagoEventos().forEach(ev=>{
     if(!enMes(ev.fecha)) return;
-    const p = ev.pago, monto = +ev.monto||0, neto = monto*pagoFactorSinIva(p);
+    const p = ev.pago;
+    // Saldo a favor: el excedente pagado de más es plata que salió pero no es
+    // costo; pagar con ese saldo es costo pero no sale plata.
+    const monto = ev.deSaldoAFavor ? 0 : (+ev.monto||0);
+    const neto = ev.aFavor ? 0 : (+ev.monto||0)*pagoFactorSinIva(p);
     if(ev.formaPago!=='Efectivo') x.baseDebCred += monto;
     if(esPagoImpuesto(p)){ x.salidas.impuestos += monto; x.pagadoImp[CATS_PAGO_IMPUESTO[p.categoria]] += monto; return; }
     if(p.tipo==='stock'){ x.salidas.stock += monto; return; }

@@ -1956,3 +1956,59 @@ principio de `backend-AppsScript.gs`).
   mes y sigue en el cuadro de flujo). El PDF del mes muestra esos números en
   el encabezado. Solo de pantalla, sin backend. Probado en
   `resultados-tests.js`; las demás suites siguen pasando.
+- **Nuevo (29/12): importar pagos desde Excel (planilla de Xubio) y saldo a
+  favor con proveedores.** El tesorero carga los pagos de la semana todos
+  juntos con la misma planilla que usa para Xubio.
+  - **Pagos → "⬇ Plantilla de pagos"** descarga la planilla vacía (hoja
+    `Pagos`, columnas de Xubio en el mismo orden: Fecha, Nombre del
+    proveedor, Número de pago, Cuenta contable, Importe, Retención, Número de
+    comprobante, Importe ISAR, Importe retenido, Observaciones,
+    **Aplicación/Nro de factura** y al final **IVA**: "Más IVA" = en blanco,
+    "Sin IVA" = en negro o costo fijo, informativo). **"⬆ Importar pagos"**
+    la sube (SheetJS, el mismo lector que ya usaba la importación de
+    presupuestos).
+  - Cada fila se aplica a un gasto **ya cargado** (`impBuscarGasto`): por
+    número de factura (se comparan los grupos de números sin ceros adelante:
+    "A-00003-00012345" = "0003-00012345") o, sin factura (costos fijos,
+    pagos en negro), entre los gastos con saldo cuyo proveedor o concepto
+    coincide con el nombre de la fila — si hay uno con el mismo importe o uno
+    solo, lo toma; si no, se elige a mano tipeando. La "Cuenta contable" pasa
+    a "Sale de" (`impCuentaASalida`: Galicia, BBVA/Francés, Caja/Efectivo,
+    FIMA + fondo, "Saldo a favor"); si no se reconoce (ej. Mercado Pago), se
+    elige en la vista previa.
+  - **Vista previa** (`impAbrirVistaPrevia`): una fila por pago con cuenta y
+    gasto editables; en rojo lo que no se puede registrar (sin fecha o fecha
+    inválida, importe, cuenta, gasto, saldo a favor insuficiente) y el botón
+    queda bloqueado hasta corregir o destildar; en ámbar los avisos (fecha
+    futura → programado, pago de más → saldo a favor, planilla ya subida:
+    mismo gasto, fecha e importe, viene destildada). Se valida en orden
+    (`impValidar`), así dos filas del mismo gasto o proveedor se descuentan
+    una tras otra.
+  - **Registro** (`impRegistrar`): igual que "Pagar" — descuenta caja o el
+    fondo FIMA, fecha futura → programado, reemplaza un compromiso viejo sin
+    aplicar. Guarda en el pago el número de pago y, como nota, observaciones
+    y retención (las hace el fisco: no cambian montos).
+  - **Saldo a favor:** si se paga más que el saldo de la factura, el
+    excedente queda en el mismo gasto como pago con `aFavor:true` (salió
+    plata, pero no cancela la factura ni es costo: `pagoMontoPagado` y el
+    costo del estado de resultados lo dejan afuera; el flujo, los egresos del
+    mes y la caja sí lo cuentan). Se usa pagando otra factura del proveedor
+    con "Saldo a favor del proveedor" en "Pagar" (o la cuenta "Saldo a favor"
+    en la planilla): pago con `deSaldoAFavor:true` — cancela la factura y es
+    costo, pero no mueve plata (fuera del flujo, egresos, imp. débitos y
+    créditos, hoja del viernes, y revertir/eliminar no devuelve nada a la
+    caja). El saldo de cada proveedor se calcula siempre de esas marcas
+    (`saldoAFavorProveedor`), no es un contador; se ve en la lista y el
+    detalle de Proveedores. Un gasto sin proveedor no puede dejar saldo a
+    favor.
+  - Sin backend: las marcas viajan dentro de los pagos realizados del gasto,
+    que el backend ya guarda.
+  - Probado (`tests/sincronizacion/importar-pagos-tests.js`, 40 pruebas;
+    necesita `npm i -g xlsx@0.18.5`): plantilla vacía, búsqueda por factura,
+    por concepto y por importe, cuenta no reconocida, fecha inválida, botón
+    bloqueado, corregir/destildar/elegir a mano, registro (caja, FIMA,
+    pagado), saldo a favor y nota, Proveedores, Resultados (flujo vs. costo),
+    guardado, planilla subida dos veces, pagar con saldo a favor (sin mover
+    caja, no más de lo que hay), importar con saldo a favor sin saldo, fecha
+    futura programada, otra pestaña y 390px. Las demás suites siguen
+    pasando.
