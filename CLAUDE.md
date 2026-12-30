@@ -92,14 +92,15 @@ El dueño confirmó (30/12) que hizo el redeploy de:
       el presupuesto para el cliente y en el remito). Ver "etapa 2 de la
       reunión con el dueño" en el registro de abajo.
 
-**Pendiente de redeploy** (cambios ya en `backend-AppsScript.gs`, falta
-pegarlo y crear una nueva versión):
+El dueño confirmó (30/12) que hizo también el redeploy de:
 
-- [ ] `pagos`: columna `facturaUrl` (link a la factura subida a Drive) y
+- [x] `pagos`: columna `facturaUrl` (link a la factura subida a Drive) y
       acciones nuevas en `doPost`: `savePdf` (guarda en Drive el PDF del
       presupuesto para el cliente o del remito) y `uploadFile` con `carpeta`
       (subcarpeta por obra, `carpetaDe_`). Ver "etapa 3 de la reunión con el
       dueño" en el registro de abajo.
+
+**Pendiente de redeploy:** nada por ahora.
 
 Al volver a desplegar, recordar
 cambiar `SECRET` por la clave real (el repo tiene el placeholder) y hacer
