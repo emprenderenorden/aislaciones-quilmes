@@ -44,7 +44,7 @@ const tmpPdf=path.join(os.tmpdir(),'factura-prueba.pdf'); fs.writeFileSync(tmpPd
     ok(/📎 Factura/.test(html), 'A pagar muestra el link a la factura');
     await A.evaluate(()=>{ openModalCompra(null,null,'fijo'); document.getElementById('f-concepto').value='Internet'; document.getElementById('f-unitario').value=30000; submitCompra(); });
     html=await A.innerHTML('#pagos-apagar');
-    ok(/Sin factura · subir/.test(html), 'un gasto sin factura se marca "Sin factura · subir"');
+    ok(!/Sin factura/.test(html), 'A pagar no marca los gastos sin factura');
     const idInt=await A.evaluate(()=>state.pagos.find(p=>p.concepto==='Internet').id);
     await A.evaluate((id)=>openModalSubirFactura(id), idInt);
     await A.setInputFiles('#f-fact-file', tmpPdf);

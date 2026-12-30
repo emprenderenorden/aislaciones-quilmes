@@ -2246,3 +2246,10 @@ principio de `backend-AppsScript.gs`).
     suelta vieja, editar un gasto viejo, quincena y gasto variable sin
     cambios, guardado, otra pestaña y 390px. Las demás suites siguen
     pasando.
+- **Cambio (30/12): A pagar ya no marca "Sin factura · subir".** A pedido
+  del dueño (la marca daba a entender que subir la factura completaba los
+  datos solo, y eso todavía no existe). La factura se sigue adjuntando desde
+  Cargar gasto / Editar y con "Subir factura" en el Historial y los gastos
+  de la obra. Pendiente: leer el PDF de la factura (texto + QR de AFIP) para
+  completar proveedor, número, fecha, neto, IVA y percepciones — se espera
+  que el dueño pase facturas de ejemplo. Probado en `etapa3-tests.js`.

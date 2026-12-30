@@ -145,7 +145,7 @@
   .subtotal-row td{font-weight:700;background:#FAFBFB;}
   .pc-cta{display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap;margin-top:14px;} .pc-cta .sub{font-size:12.5px;color:var(--muted);margin-top:3px;max-width:620px;}
   .pc-tabla input,.pc-tabla select{width:100%;} .pc-tabla td{vertical-align:top;} .pc-tabla textarea{width:100%;min-height:38px;resize:vertical;font:inherit;}
-  .sin-factura{font-size:11.5px;color:var(--warn);} .pv-echeq-saldos{margin-top:8px;}
+  .pv-echeq-saldos{margin-top:8px;}
   .pc-aviso{background:#FFF6E5;border:1px solid #F0C36D;border-radius:8px;padding:8px 12px;font-size:12.5px;margin:8px 0;}
   textarea.pc-obs{width:100%;min-height:220px;font:inherit;font-size:13px;}
   .summary-line.desc-line{color:var(--bad);} .desc-nota{font-size:12px;font-weight:400;color:var(--muted);}
@@ -1921,11 +1921,13 @@ async function subirFacturaGasto(pagoId, file){
     renderAll(); toast('Factura subida');
   } catch(e){ alert('No se pudo subir la factura: '+e.message+'. El gasto quedó cargado; podés subirla después desde "Subir factura".'); }
 }
-// Link a la factura subida, o "Subir factura" si no tiene.
+// Link a la factura subida, o "Subir factura" (en las acciones) si no tiene.
 function facturaArchivoHtml(p, enCelda, conSeparador){
   if(p.facturaUrl) return `${enCelda?'<br>':(conSeparador?' · ':'')}<a class="link-btn" href="${escAttr(p.facturaUrl)}" target="_blank" rel="noopener">📎 Factura</a>`;
-  if(!isBackendConfigured()) return '';
-  return `${enCelda?'<br>':(conSeparador?' · ':'')}<span class="link-btn${enCelda?' sin-factura':''}" onclick="openModalSubirFactura('${p.id}')">${enCelda?'Sin factura · subir':'Subir factura'}</span>`;
+  // En la celda de A pagar no se marca la falta de factura (se sube desde
+  // las acciones del gasto).
+  if(!isBackendConfigured() || enCelda) return '';
+  return `${conSeparador?' · ':''}<span class="link-btn" onclick="openModalSubirFactura('${p.id}')">Subir factura</span>`;
 }
 function openModalSubirFactura(pagoId){
   const p = state.pagos.find(x=>x.id===pagoId); if(!p) return;
