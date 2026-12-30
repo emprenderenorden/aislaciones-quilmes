@@ -86,6 +86,9 @@ pegarlo y crear una nueva versión):
 - [ ] `DatosEmpresa`: columna `impuestosConfigJSON` (alícuota de Ganancias
       estimado e impuesto a los débitos y créditos de Resultados). Ver
       "Resultados y Resumen anual" en el registro de abajo.
+- [ ] `DatosEmpresa`: columna `saldosViernesJSON` (saldos al iniciar el día
+      de "Pagos del viernes", por fecha, para que los vea todo el equipo). Ver
+      "etapa 1 de la reunión con el dueño" en el registro de abajo.
 
 Al volver a desplegar, recordar
 cambiar `SECRET` por la clave real (el repo tiene el placeholder) y hacer
@@ -2044,3 +2047,55 @@ principio de `backend-AppsScript.gs`).
     trabajador lo conserva, volver a Automático, no suma a la obra, guardado,
     otra pestaña y 390px. Las demás suites siguen pasando (`funciones` y
     `vacaciones` ajustadas al presentismo por persona).
+- **Cambio (30/12): etapa 1 de la reunión con el dueño.** Aprobado sobre una
+  propuesta en 3 etapas (la 2 y la 3 quedan para después).
+  - **Jornales:** la columna de nombres queda fija al deslizar de costado
+    (clase `tabla-jornales`) en la grilla semanal, el historial mensual y el
+    cuadro de jornales de cada obra, también en la computadora.
+  - **Recibos del personal por día (en negro)** (`reciboNegroHtml`,
+    `imprimirRecibosNegro`): uno por persona y quincena, **sin logo, sin datos
+    de la empresa y sin el pie del sistema** (`abrirVentanaImpresion(..., {sinPie:true})`),
+    para reemplazar el talonario: período, días × valor, horas extra, viaje,
+    bonos, − adelantos, total recibido, y líneas de fecha / firma /
+    aclaración. Botones "🧾 Recibos 1ª / 2ª quincena" en el historial de
+    Jornales (todos los de la quincena con algo para cobrar, uno debajo del
+    otro) y link "Recibo 1ª / 2ª" por persona.
+  - **Pagos del viernes:** se sacaron las dos cuentas libres. El PDF lleva
+    solo el logo (`printHeaderHtml(..., {soloLogo:true})`, sin pie). Los
+    saldos al iniciar el día **se guardan por fecha** al salir del campo
+    (`pvGuardarSaldos`, últimas 12 fechas) en `datosEmpresa.saldosViernes` —
+    los ve todo el equipo — y se copian en el dispositivo (`localStorage`,
+    `aq-saldos-viernes`); al cambiar de fecha se cargan los de ese día.
+    **Requiere redeploy** (`saldosViernesJSON`, checklist arriba): hasta
+    entonces solo quedan en cada dispositivo.
+  - **Presupuesto:** el descuento se ve en negrita, aclarando que sale de la
+    ganancia (el beneficio baja de X a Y), y abajo "Beneficio − Descuento =
+    Ganancia neta a repartir". El cálculo no cambió (sobre el subtotal sin
+    IVA, antes de comisión e IVA).
+  - **Impuesto a las ganancias en la obra:** el estado de resultados de la
+    obra suma "Ganancia antes de Ganancias − Impuesto a las ganancias
+    (estimado, alícuota de Resultados → ⚙ Alícuotas, 35%) = Ganancia neta a
+    repartir" (`gananciaAntesGanancias`, `gananciasEst`), también en el
+    presupuestado. **El reparto a socios y AQ ahora es después de
+    Ganancias** (antes era antes), así que los montos de cada socio bajan.
+    "Obras del año" del Resumen anual sigue mostrando la ganancia antes de
+    Ganancias (ahí el impuesto se estima para toda la empresa).
+  - **Planilla de Pagos** (pantalla y PDF): arriba "Importe de la obra" —
+    importe facturado con IVA, en pesos y en dólares (cotización del
+    presupuesto) — y las retenciones de los cobros por impuesto. En impuestos
+    a pagar, "Impuesto a las ganancias (estimado)" = estimado − retenciones y
+    percepciones de Ganancias ya a cuenta (`gananciasApartar`); suma al total
+    a apartar, así que la Diferencia sigue siendo justo lo de jornales (el
+    desglose de retenciones de Ganancias solo aparece si superan lo estimado,
+    `ganExceso`). **Fondo de emergencia** = 10% de la parte de AQ
+    (`FONDO_EMERGENCIA_PCT`): sale de la parte de AQ (no cambia el total).
+  - Sin cambios al guardado.
+  - Probado (`tests/sincronizacion/etapa1-tests.js`, 23 pruebas): columna
+    fija en la computadora, recibos (solo por día, uno por persona, 3 días ×
+    40.000 − adelanto, sin datos de la empresa, 2ª quincena), descuento,
+    Ganancias en el estado de resultados (real y presupuestado), Planilla
+    (facturado y US$, retenciones, Ganancias a apartar, fondo de emergencia,
+    diferencia = jornales), PDF y 390px. `viernes-tests.js` (sin cuentas
+    libres, saldo recordado por fecha, guardado y visto por otra pestaña, PDF
+    sin datos de la empresa) e `iva-tests.js` (ganancia antes/después de
+    Ganancias, Diferencia de la X-790) ajustadas; las demás siguen pasando.

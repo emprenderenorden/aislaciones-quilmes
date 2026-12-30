@@ -78,7 +78,10 @@ const SCHEMAS = {
     'firmaTesoreriaNombre', 'firmaTesoreriaImg', 'valoresJornalesJSON',
     // impuestosConfigJSON: alícuotas de la empresa para Resultados
     // (Ganancias estimado, impuesto a los débitos y créditos).
-    'impuestosConfigJSON'],
+    'impuestosConfigJSON',
+    // saldosViernesJSON: saldos al iniciar el día de la hoja "Pagos del
+    // viernes", por fecha (los ve todo el equipo).
+    'saldosViernesJSON'],
   eliminados: ['coleccion', 'id', 'fecha'],
   // Conceptos de la grilla de Costos fijos (Pagos → Costos fijos).
   costosFijos: ['id', 'nombre', 'categoria', 'montoMensual', 'formaPago', 'diaPago'],
@@ -324,6 +327,8 @@ function readState_() {
   delete datosEmpresa.valoresJornalesJSON;
   datosEmpresa.impuestosConfig = parseJsonField_(datosEmpresa.impuestosConfigJSON, undefined);
   delete datosEmpresa.impuestosConfigJSON;
+  datosEmpresa.saldosViernes = parseJsonField_(datosEmpresa.saldosViernesJSON, undefined);
+  delete datosEmpresa.saldosViernesJSON;
 
   const costosFijos = sheetToRows_(ss.getSheetByName(SHEET_NAMES.costosFijos), SCHEMAS.costosFijos).map(r => ({
     id: String(r.id), nombre: String(r.nombre), categoria: r.categoria || 'otros',
@@ -426,6 +431,7 @@ function writeState_(state) {
     campoFirma('firmaTesoreriaNombre'), campoFirma('firmaTesoreriaImg'),
     e.valoresJornales !== undefined ? JSON.stringify(e.valoresJornales || {}) : (empresaPrevia.valoresJornalesJSON || ''),
     e.impuestosConfig !== undefined ? JSON.stringify(e.impuestosConfig || {}) : (empresaPrevia.impuestosConfigJSON || ''),
+    e.saldosViernes !== undefined ? JSON.stringify(e.saldosViernes || {}) : (empresaPrevia.saldosViernesJSON || ''),
   ]);
 
   // Igual: si el guardado viene de una versión vieja de la app (sin esta

@@ -143,6 +143,10 @@
      entran, se deslizan de costado DENTRO del recuadro. */
   .card-table{padding:6px 4px 4px;overflow-x:auto;-webkit-overflow-scrolling:touch;}
   .subtotal-row td{font-weight:700;background:#FAFBFB;}
+  .summary-line.desc-line{color:var(--bad);} .desc-nota{font-size:12px;font-weight:400;color:var(--muted);}
+  /* Jornales: la columna de nombres queda fija al deslizar la tabla de costado */
+  .tabla-jornales th:first-child,.tabla-jornales td:first-child{position:sticky;left:0;z-index:2;background:var(--surface);box-shadow:1px 0 0 var(--line);white-space:nowrap;}
+  .tabla-jornales thead th:first-child{z-index:3;} .tabla-jornales .subtotal-row td:first-child{background:#FAFBFB;}
   .card-table.dark{background:var(--ink);border-color:var(--ink);}
   .card-table.dark thead th{color:#9AA5A3;border-bottom-color:#2A3339;}
   .card-table.dark tbody td{color:#EDEFEE;border-bottom-color:#2A3339;}
@@ -403,7 +407,6 @@
   .pv-row .field{min-width:180px;}
   .pv-saldos{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:10px;}
   .pv-saldo{border:1px solid var(--line);border-radius:10px;padding:10px;}
-  .pv-saldo.libre{border-style:dashed;}
   .pv-saldo label{display:block;font-size:12px;color:var(--muted);margin-bottom:4px;}
   .pv-saldo input,table.pv-oc select{width:100%;font:inherit;font-size:14px;padding:7px 9px;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--ink);}
   table.pv-oc select{width:auto;font-size:13px;padding:5px 8px;}
@@ -660,7 +663,7 @@
       <button class="nav-arrow" onclick="changeWeek(1)">›</button>
       <span class="link-btn" style="margin-left:6px;" onclick="goToCurrentWeek()">Ir a hoy</span>
     </div>
-    <div class="card card-table"><table>
+    <div class="card card-table"><table class="tabla-jornales">
       <thead><tr><th>Personal</th><th>Puesto</th><th>L</th><th>M</th><th>M</th><th>J</th><th>V</th><th>S</th><th>D</th><th class="num">Trabajados</th><th class="num">Ausentes</th><th class="num" title="Faltas justificadas">Falta justif.</th><th class="num">Vacac.</th><th class="num">Sin obra</th></tr></thead>
       <tbody id="jornales-body"></tbody>
     </table></div>
@@ -671,11 +674,11 @@
       <div class="form-grid">
         <div class="field"><label>Mes</label><input id="jh-mes" type="month" onchange="renderJornalesHistorial()"></div>
         <div class="field"><label>Personal</label><select id="jh-persona" onchange="renderJornalesHistorial()"><option value="todos">Todos</option></select></div>
-        <div class="field"></div>
+        <div class="field"><label>Recibos del personal por día (sin datos de la empresa)</label><div style="display:flex;gap:8px;flex-wrap:wrap;"><button class="btn btn-ghost" onclick="imprimirRecibosNegro(document.getElementById('jh-mes').value||today().slice(0,7),1)">🧾 Recibos 1ª quincena</button><button class="btn btn-ghost" onclick="imprimirRecibosNegro(document.getElementById('jh-mes').value||today().slice(0,7),2)">🧾 Recibos 2ª quincena</button></div></div>
         <div class="field"></div>
       </div>
     </div>
-    <div class="card card-table"><table>
+    <div class="card card-table"><table class="tabla-jornales">
       <thead><tr><th>Personal</th><th>Puesto</th><th class="num">Sueldo mensual</th><th class="num">Sueldo diario</th><th class="num">Días trabajados</th><th class="num">Días ausentes</th><th class="num" title="Faltas justificadas">Faltas justif.</th><th class="num">Vacaciones</th><th class="num">Horas extra</th><th class="num">Viaje</th><th class="num">Bonos</th><th class="num">Presentismo</th><th class="num">Adelantos</th><th class="num">1ª quincena (transf.)</th><th class="num">2ª quincena (efvo.)</th><th class="num">Sueldo a cobrar</th><th></th></tr></thead>
       <tbody id="jornales-historial-body"></tbody>
     </table></div>
@@ -763,7 +766,7 @@
       </div>
       <div class="card" style="margin-bottom:14px;">
         <h3 style="margin:0 0 4px;font-size:15px;">Saldos al iniciar el día</h3>
-        <div class="sub" style="font-size:12px;margin-bottom:10px;">No se guardan: se cargan antes de imprimir. Si un saldo queda vacío, en el PDF sale una línea para completarlo a mano. Las cuentas libres se pueden nombrar o dejar en blanco.</div>
+        <div class="sub" style="font-size:12px;margin-bottom:10px;">Quedan guardados para esa fecha y los ve todo el equipo (si se cambia la fecha, se ven los de ese día). Si un saldo queda vacío, en el PDF sale una línea para completarlo a mano.</div>
         <div class="pv-saldos" id="pv-saldos"></div>
       </div>
       <div class="card" style="margin-bottom:14px;" id="pv-ocs-card">
@@ -2178,7 +2181,13 @@ function obraEstadoResultados(o){
   const cobradoRatio = o.ingresos.facturado>0 ? Math.min(1, cancelado/o.ingresos.facturado) : 0;
   // Monto fijo: se prorratea según lo ya cobrado (incluidas las retenciones).
   const comisionVendedor = vendedorModo==='monto' ? vendedorValor*cobradoRatio : ventas*(vendedorValor/100);
-  const gananciaNeta = margen - iibbR.monto - debCredR.monto - comisionVendedor;
+  // Ganancia antes de Ganancias; se le resta el impuesto a las ganancias
+  // estimado (alícuota de Resultados → ⚙ Alícuotas) y lo que queda se
+  // reparte entre socios y AQ. Una obra en pérdida no estima Ganancias.
+  const ganPct = (impuestosConfig().gananciasPct||0)/100;
+  const gananciaAntesGanancias = margen - iibbR.monto - debCredR.monto - comisionVendedor;
+  const gananciasEst = Math.max(0, gananciaAntesGanancias) * ganPct;
+  const gananciaNeta = gananciaAntesGanancias - gananciasEst;
   // Presupuestado (mismo armado que el armador de presupuesto)
   const baseImp = (pr.costos||0) + (pr.beneficio||0);
   const pres = {
@@ -2187,11 +2196,13 @@ function obraEstadoResultados(o){
     iibb: baseImp*(pd.iibbPct||0),
     debCred: baseImp*(1+ivaPct/100)*((pd.debCredPct||0)/100),
     comision: pr.comisionVendedor||0,
-    gananciaNeta: pr.gananciaNeta ?? ((pr.beneficio||0)-(pr.descuento||0)),
+    gananciaAntesGanancias: pr.gananciaNeta ?? ((pr.beneficio||0)-(pr.descuento||0)),
     cargasSociales: +pd.cargasSociales||0,
   };
   pres.costosTotal = obraPresTotal(o);
   pres.margen = pres.ventas - pres.costosTotal;
+  pres.ganancias = Math.max(0, pres.gananciaAntesGanancias) * ganPct;
+  pres.gananciaNeta = pres.gananciaAntesGanancias - pres.ganancias;
   const socio1Nombre = pd.socio1Nombre || 'Socio 1', socio1Pct = pd.socio1Pct ?? 0;
   const socio2Nombre = pd.socio2Nombre || 'Socio 2', socio2Pct = pd.socio2Pct ?? 0;
   const socio1Monto = gananciaNeta*socio1Pct/100, socio2Monto = gananciaNeta*socio2Pct/100;
@@ -2201,7 +2212,7 @@ function obraEstadoResultados(o){
   pres.ivaDebito = pr.iva ?? (pres.ventasTotales - pres.ventas);
   return { ivaPct, cancelado, ventasTotales:cancelado, ivaDebito:cancelado-ventas, ventas, facturadoSinIvaReal:ventas, costos, costosTotal, costoRealSinIva:costosTotal, margen,
     iibb:iibbR.monto, iibbInfo:iibbR, debCred:debCredR.monto, debCredInfo:debCredR,
-    comisionVendedor, comisionEditada:!!co, gananciaNeta, ivaCredito:obraIvaCredito(o), pres, cargasSociales:obraCargasSocialesReal(o),
+    comisionVendedor, comisionEditada:!!co, gananciaAntesGanancias, gananciasPct:ganPct*100, gananciasEst, gananciaNeta, ivaCredito:obraIvaCredito(o), pres, cargasSociales:obraCargasSocialesReal(o),
     socio1Nombre, socio1Pct, socio1Monto, socio2Nombre, socio2Pct, socio2Monto, aqPct, aqMonto };
 }
 // Compatibilidad: la Planilla de Pagos y otros lugares usan este nombre.
@@ -2234,6 +2245,7 @@ function obraCuadroIva(o){
 // (Diferencia) es la plata que queda para los jornales de la obra, que
 // están en el costo real pero no generan un gasto propio de la obra.
 // Se usa tanto para mostrarla en pantalla como para el PDF.
+const FONDO_EMERGENCIA_PCT = 0.10;
 function obraPlanillaPagos(o){
   // IVA e IIBB a pagar: los saldos del cuadro de IVA de la obra (ya
   // descontadas las retenciones de los cobros y las percepciones de las
@@ -2283,16 +2295,32 @@ function obraPlanillaPagos(o){
   // El impuesto a los débitos y créditos lo descuenta el banco solo: es
   // plata que ya no está disponible.
   const disponible = cobrado - yaPagadoTotal - debCred;
+  // Ganancias estimado de la obra: se aparta lo que falta después de las
+  // retenciones y percepciones de Ganancias (que ya quedaron a cuenta).
+  const percGanancias = cuadro.percGanancias;
+  const ganACuenta = retGanancias + percGanancias;
+  const gananciasApartar = Math.max(0, dist.gananciasEst - ganACuenta);
   const comisionesTotal = dist.comisionVendedor + dist.gananciaNeta;
   // F931 y fondo de desempleo: lo que le toca a esta obra (están en el costo
   // de Mano de obra pero se pagan aparte, una vez por mes, desde Costos fijos).
   const cargas = dist.cargasSociales;
-  const totalApartar = iva + iibb + pendientesTotal + materialesTotal + cargas.total + comisionesTotal;
+  const totalApartar = iva + iibb + gananciasApartar + pendientesTotal + materialesTotal + cargas.total + comisionesTotal;
   const diferencia = disponible - totalApartar;
-  const percGanancias = cuadro.percGanancias;
-  const ganACuenta = retGanancias + percGanancias;
-  const paraJornales = diferencia + ganACuenta;
-  return { iva, iibb, debCred, retGanancias, percGanancias, ganACuenta, paraJornales, cuadro, cargas, materiales, materialesTotal, dist, comisionesTotal, yaPagado, yaPagadoTotal, pendientes, pendientesTotal, cobrado, disponible, totalApartar, diferencia };
+  // Si las retenciones/percepciones de Ganancias superan lo estimado, ese
+  // excedente no entró al banco y hace que la diferencia dé menos.
+  const ganExceso = Math.max(0, ganACuenta - dist.gananciasEst);
+  const paraJornales = diferencia + ganExceso;
+  // Importe de la obra (arriba de todo): lo facturado, en pesos y en
+  // dólares según la cotización del presupuesto, y las retenciones que
+  // sufrieron los cobros (no entraron al banco pero cancelan la factura).
+  const facturado = (o.ingresos && o.ingresos.facturado) || (o.presupuestoResumen && o.presupuestoResumen.totalConIva) || 0;
+  const cotizacion = (o.presupuestoDetalle && +o.presupuestoDetalle.cotizacion) || 0;
+  const retenciones = {iva:cuadro.retIva||0, iibb:cuadro.retIibb||0, ganancias:retGanancias||0};
+  retenciones.total = retenciones.iva + retenciones.iibb + retenciones.ganancias;
+  // Fondo de emergencia: el 10% de la parte de AQ se aparta (sale de la
+  // parte de AQ, no cambia el total a apartar).
+  const fondoEmergencia = Math.max(0, dist.aqMonto) * FONDO_EMERGENCIA_PCT;
+  return { gananciasApartar, ganExceso, facturado, cotizacion, retenciones, fondoEmergencia, aqLibre: dist.aqMonto - fondoEmergencia, iva, iibb, debCred, retGanancias, percGanancias, ganACuenta, paraJornales, cuadro, cargas, materiales, materialesTotal, dist, comisionesTotal, yaPagado, yaPagadoTotal, pendientes, pendientesTotal, cobrado, disponible, totalApartar, diferencia };
 }
 function renderObraPlanillaPagosCard(o){
   const p = obraPlanillaPagos(o);
@@ -2306,8 +2334,16 @@ function renderObraPlanillaPagosCard(o){
     <div class="card card-table dark"><table>
       <thead><tr><th>Concepto</th><th class="num">Monto</th></tr></thead>
       <tbody>
+        ${seccionRow('Importe de la obra')}
+        <tr><td>Importe facturado (con IVA)</td><td class="num">${fmt(p.facturado)}${p.cotizacion>0?`<div style="font-size:11.5px;opacity:.75;">${fmtUsd(p.facturado/p.cotizacion)} (US$ a ${fmt(p.cotizacion)})</div>`:''}</td></tr>
+        ${p.retenciones.total>=MEDIO_CENTAVO?`
+        ${p.retenciones.iva>=MEDIO_CENTAVO?`<tr><td style="padding-left:16px;">Retenciones de IVA en los cobros</td><td class="num">${fmt(p.retenciones.iva)}</td></tr>`:''}
+        ${p.retenciones.iibb>=MEDIO_CENTAVO?`<tr><td style="padding-left:16px;">Retenciones de IIBB en los cobros</td><td class="num">${fmt(p.retenciones.iibb)}</td></tr>`:''}
+        ${p.retenciones.ganancias>=MEDIO_CENTAVO?`<tr><td style="padding-left:16px;">Retenciones de Ganancias en los cobros</td><td class="num">${fmt(p.retenciones.ganancias)}</td></tr>`:''}
+        <tr><td style="padding-left:16px;">Total de retenciones</td><td class="num">${fmt(p.retenciones.total)}</td></tr>
+        ${notaRow('No entraron al banco, pero cancelan la factura y quedan a cuenta de cada impuesto')}`:`<tr><td style="padding-left:16px;">Retenciones en los cobros</td><td class="num">${fmt(0)}</td></tr>`}
         ${seccionRow('Plata disponible de la obra')}
-        <tr><td>Cobrado</td><td class="num">${fmt(p.cobrado)}</td></tr>
+        <tr><td>Cobrado (lo que entró al banco)</td><td class="num">${fmt(p.cobrado)}</td></tr>
         ${p.yaPagado.map(x=>`<tr><td>− Ya pagado: ${x.categoria}</td><td class="num">−${fmt(x.monto)}</td></tr>`).join('')}
         ${p.debCred>=MEDIO_CENTAVO?`<tr><td>− Imp. débitos y créditos (lo descuenta el banco)</td><td class="num">−${fmt(p.debCred)}</td></tr>`:''}
         <tr class="subtotal-row"><td>Disponible</td><td class="num">${fmt(p.disponible)}</td></tr>
@@ -2316,6 +2352,8 @@ function renderObraPlanillaPagosCard(o){
         ${notaRow(p.cuadro.saldoIva<-MEDIO_CENTAVO?`IVA a favor: ${fmt(-p.cuadro.saldoIva)} — no hay que apartar nada`:'IVA: poner en FIMA para pagar a 60 días (ya descontadas retenciones y percepciones — ver cuadro de IVA)')}
         <tr><td>IIBB</td><td class="num">${fmt(p.iibb)}</td></tr>
         ${notaRow(p.cuadro.saldoIibb<-MEDIO_CENTAVO?`IIBB a favor: ${fmt(-p.cuadro.saldoIibb)}`:'Consultar Ingresos Brutos (ya descontadas retenciones y percepciones de IIBB)')}
+        <tr><td>Impuesto a las ganancias (estimado ${Math.round(p.dist.gananciasPct*100)/100}%)</td><td class="num">${fmt(p.gananciasApartar)}</td></tr>
+        ${notaRow(`${fmt(p.dist.gananciasEst)} sobre la ganancia de la obra${p.ganACuenta>=MEDIO_CENTAVO?` − ${fmt(p.ganACuenta)} de retenciones/percepciones ya a cuenta`:''}. Apartarlo para el pago anual`)}
         ${seccionRow('Pagos pendientes / programados')}
         ${p.pendientes.length ? p.pendientes.map(filaPendiente).join('') : '<tr class="empty-row"><td colspan="2">Sin pagos pendientes ni programados en esta obra</td></tr>'}
         <tr><td>Total</td><td class="num">${fmt(p.pendientesTotal)}</td></tr>
@@ -2331,20 +2369,21 @@ function renderObraPlanillaPagosCard(o){
         ${seccionRow('Comisiones y ganancia a repartir')}
         <tr><td>Comisión vendedor</td><td class="num">${fmt(p.dist.comisionVendedor)}</td></tr>
         <tr><td>Ganancia neta a repartir</td><td class="num">${fmt(p.dist.gananciaNeta)}</td></tr>
-        ${notaRow('Ventas sin IVA − costos sin IVA − IIBB − imp. débitos y créditos − comisión')}
+        ${notaRow('Ventas sin IVA − costos sin IVA − IIBB − imp. débitos y créditos − comisión − Ganancias estimado')}
         <tr><td>${p.dist.socio1Nombre} (${pctTxt(p.dist.socio1Pct)})</td><td class="num">${fmt(p.dist.socio1Monto)}</td></tr>
         <tr><td>${p.dist.socio2Nombre} (${pctTxt(p.dist.socio2Pct)})</td><td class="num">${fmt(p.dist.socio2Monto)}</td></tr>
         <tr><td>AQ — resto (${pctTxt(p.dist.aqPct)})</td><td class="num">${fmt(p.dist.aqMonto)}</td></tr>
-        ${notaRow('La ganancia de AQ va al fondo FIMA para gastos fijos')}
+        <tr><td style="padding-left:16px;">De AQ: fondo de emergencia (${pctTxt(FONDO_EMERGENCIA_PCT*100)})</td><td class="num">${fmt(p.fondoEmergencia)}</td></tr>
+        <tr><td style="padding-left:16px;">De AQ: al fondo FIMA para gastos fijos</td><td class="num">${fmt(p.aqLibre)}</td></tr>
+        ${notaRow('El fondo de emergencia sale de la parte de AQ: apartarlo aparte. El resto de AQ va al fondo FIMA para gastos fijos')}
         ${seccionRow('Total')}
         <tr><td>Disponible</td><td class="num">${fmt(p.disponible)}</td></tr>
         <tr><td>Total a apartar</td><td class="num">${fmt(p.totalApartar)}</td></tr>
         <tr class="subtotal-row"><td>Diferencia</td><td class="num" style="color:${p.diferencia>=-MEDIO_CENTAVO?'var(--good)':'var(--bad)'};">${fmt(p.diferencia)}</td></tr>
-        ${p.ganACuenta>=MEDIO_CENTAVO ? `
+        ${p.ganExceso>=MEDIO_CENTAVO ? `
         <tr><td style="padding-left:16px;">Queda para los jornales de la obra</td><td class="num">${fmt(p.paraJornales)}</td></tr>
-        ${p.retGanancias>=MEDIO_CENTAVO?`<tr><td style="padding-left:16px;">− Retenciones de Ganancias sufridas en los cobros</td><td class="num">${fmt(p.retGanancias)}</td></tr>`:''}
-        ${p.percGanancias>=MEDIO_CENTAVO?`<tr><td style="padding-left:16px;">− Percepciones de Ganancias en las compras</td><td class="num">${fmt(p.percGanancias)}</td></tr>`:''}
-        ${notaRow('Las retenciones y percepciones de Ganancias no entraron al banco, pero no son una pérdida: quedan a cuenta del impuesto a las ganancias de la empresa y se descuentan en Resultados de lo que haya que pagar. Por eso la diferencia da menos que lo que queda para los jornales')}` : notaRow('La diferencia queda para pagar los jornales de la obra')}
+        <tr><td style="padding-left:16px;">− Retenciones/percepciones de Ganancias por encima de lo estimado</td><td class="num">${fmt(p.ganExceso)}</td></tr>
+        ${notaRow('Esas retenciones/percepciones no entraron al banco, pero no son una pérdida: quedan a cuenta del impuesto a las ganancias de la empresa. Por eso la diferencia da menos que lo que queda para los jornales')}` : notaRow('La diferencia queda para pagar los jornales de la obra')}
       </tbody>
     </table></div>`;
 }
@@ -2358,9 +2397,18 @@ function imprimirPlanillaPagos(obraId){
   const header = printHeaderHtml('PLANILLA DE PAGOS', o.code, [`Cliente: ${o.cliente}`]);
   abrirVentanaImpresion(`Planilla de pagos — ${o.code}`, `
     ${header}
+    <div class="box"><h4>Importe de la obra</h4>
+      <table><tbody>
+        <tr><td><b>Importe facturado (con IVA)</b></td><td class="num"><b>${fmt(p.facturado)}</b>${p.cotizacion>0?`<br><span style="font-size:11px;color:#6B7573;">${fmtUsd(p.facturado/p.cotizacion)} (US$ a ${fmt(p.cotizacion)})</span>`:''}</td></tr>
+        ${p.retenciones.iva>=MEDIO_CENTAVO?`<tr><td>Retenciones de IVA en los cobros</td><td class="num">${fmt(p.retenciones.iva)}</td></tr>`:''}
+        ${p.retenciones.iibb>=MEDIO_CENTAVO?`<tr><td>Retenciones de IIBB en los cobros</td><td class="num">${fmt(p.retenciones.iibb)}</td></tr>`:''}
+        ${p.retenciones.ganancias>=MEDIO_CENTAVO?`<tr><td>Retenciones de Ganancias en los cobros</td><td class="num">${fmt(p.retenciones.ganancias)}</td></tr>`:''}
+        <tr><td>Total de retenciones</td><td class="num">${fmt(p.retenciones.total)}</td></tr>
+      </tbody></table>
+    </div>
     <div class="box"><h4>Plata disponible de la obra</h4>
       <table><tbody>
-        <tr><td>Cobrado</td><td class="num">${fmt(p.cobrado)}</td></tr>
+        <tr><td>Cobrado (lo que entró al banco)</td><td class="num">${fmt(p.cobrado)}</td></tr>
         ${p.yaPagado.map(x=>`<tr><td>− Ya pagado: ${x.categoria}</td><td class="num">−${fmt(x.monto)}</td></tr>`).join('')}
         ${p.debCred>=MEDIO_CENTAVO?`<tr><td>− Imp. débitos y créditos (lo descuenta el banco)</td><td class="num">−${fmt(p.debCred)}</td></tr>`:''}
         <tr><td><b>Disponible</b></td><td class="num"><b>${fmt(p.disponible)}</b></td></tr>
@@ -2372,6 +2420,8 @@ function imprimirPlanillaPagos(obraId){
         ${notaRow('IVA: poner en FIMA para pagar a 60 días')}
         <tr><td>IIBB</td><td class="num">${fmt(p.iibb)}</td></tr>
         ${notaRow('Consultar Ingresos Brutos')}
+        <tr><td>Impuesto a las ganancias (estimado ${Math.round(p.dist.gananciasPct*100)/100}%)</td><td class="num">${fmt(p.gananciasApartar)}</td></tr>
+        ${notaRow(`${fmt(p.dist.gananciasEst)} sobre la ganancia de la obra${p.ganACuenta>=MEDIO_CENTAVO?` − ${fmt(p.ganACuenta)} de retenciones/percepciones ya a cuenta`:''}`)}
       </tbody></table>
     </div>
     <div class="box"><h4>Pagos pendientes / programados</h4>
@@ -2400,22 +2450,23 @@ function imprimirPlanillaPagos(obraId){
       <table><tbody>
         <tr><td>Comisión vendedor</td><td class="num">${fmt(p.dist.comisionVendedor)}</td></tr>
         <tr><td>Ganancia neta a repartir</td><td class="num">${fmt(p.dist.gananciaNeta)}</td></tr>
-        ${notaRow('Ventas sin IVA − costos sin IVA − IIBB − imp. débitos y créditos − comisión')}
+        ${notaRow('Ventas sin IVA − costos sin IVA − IIBB − imp. débitos y créditos − comisión − Ganancias estimado')}
         <tr><td>${p.dist.socio1Nombre} (${pctTxt(p.dist.socio1Pct)})</td><td class="num">${fmt(p.dist.socio1Monto)}</td></tr>
         <tr><td>${p.dist.socio2Nombre} (${pctTxt(p.dist.socio2Pct)})</td><td class="num">${fmt(p.dist.socio2Monto)}</td></tr>
         <tr><td>AQ — resto (${pctTxt(p.dist.aqPct)})</td><td class="num">${fmt(p.dist.aqMonto)}</td></tr>
-        ${notaRow('La ganancia de AQ va al fondo FIMA para gastos fijos')}
+        <tr><td style="padding-left:16px;">De AQ: fondo de emergencia (${pctTxt(FONDO_EMERGENCIA_PCT*100)})</td><td class="num">${fmt(p.fondoEmergencia)}</td></tr>
+        <tr><td style="padding-left:16px;">De AQ: al fondo FIMA para gastos fijos</td><td class="num">${fmt(p.aqLibre)}</td></tr>
+        ${notaRow('El fondo de emergencia sale de la parte de AQ: apartarlo aparte')}
       </tbody></table>
     </div>
     <div class="totales"><table>
       <tr><td>Disponible</td><td class="num">${fmt(p.disponible)}</td></tr>
       <tr><td>Total a apartar</td><td class="num">${fmt(p.totalApartar)}</td></tr>
       <tr><td>Diferencia</td><td class="num">${fmt(p.diferencia)}</td></tr>
-      ${p.ganACuenta>=MEDIO_CENTAVO ? `<tr><td style="padding-left:12px;">Queda para los jornales de la obra</td><td class="num">${fmt(p.paraJornales)}</td></tr>
-      ${p.retGanancias>=MEDIO_CENTAVO?`<tr><td style="padding-left:12px;">− Retenciones de Ganancias sufridas</td><td class="num">${fmt(p.retGanancias)}</td></tr>`:''}
-      ${p.percGanancias>=MEDIO_CENTAVO?`<tr><td style="padding-left:12px;">− Percepciones de Ganancias en las compras</td><td class="num">${fmt(p.percGanancias)}</td></tr>`:''}` : ''}
+      ${p.ganExceso>=MEDIO_CENTAVO ? `<tr><td style="padding-left:12px;">Queda para los jornales de la obra</td><td class="num">${fmt(p.paraJornales)}</td></tr>
+      <tr><td style="padding-left:12px;">− Ret./perc. de Ganancias por encima de lo estimado</td><td class="num">${fmt(p.ganExceso)}</td></tr>` : ''}
     </table></div>
-    <div class="box"><div style="font-size:11px;color:#6B7573;font-style:italic;">${p.ganACuenta>=MEDIO_CENTAVO ? 'Diferencia = lo que queda para los jornales de la obra − retenciones y percepciones de Ganancias. Esas retenciones/percepciones no entraron al banco, pero no son una pérdida: quedan a cuenta del impuesto a las ganancias de la empresa (se descuentan en Resultados).' : 'La diferencia queda para pagar los jornales de la obra.'}</div></div>`);
+    <div class="box"><div style="font-size:11px;color:#6B7573;font-style:italic;">${p.ganExceso>=MEDIO_CENTAVO ? 'Diferencia = lo que queda para los jornales de la obra − las retenciones/percepciones de Ganancias que superan lo estimado (no entraron al banco, pero quedan a cuenta del impuesto de la empresa).' : 'La diferencia queda para pagar los jornales de la obra.'}</div></div>`);
 }
 /* ======================= RENDER: OBRA ======================= */
 function renderObraDetail(){
@@ -2578,6 +2629,8 @@ function renderObraEstadoResultadosCard(o, er, sinPresupuesto){
         ${fila(impLabel('− IIBB', er.iibbInfo)+editar(`openModalImpuestoObra('${o.id}','iibb')`), pr.iibb, er.iibb, 'costo')}
         ${fila(impLabel('− Imp. débitos y créditos', er.debCredInfo)+editar(`openModalImpuestoObra('${o.id}','debCred')`), pr.debCred, er.debCred, 'costo')}
         ${fila('− Comisión vendedor'+tagEd(er.comisionEditada)+editar(`openModalComisionObra('${o.id}')`), pr.comision, er.comisionVendedor, 'costo')}
+        ${fila('Ganancia antes de Ganancias', pr.gananciaAntesGanancias, er.gananciaAntesGanancias, 'ingreso', {subtotal:true})}
+        ${fila(`− Impuesto a las ganancias (estimado ${pctTxt(er.gananciasPct)})`, pr.ganancias, er.gananciasEst, 'costo')}
         ${fila('Ganancia neta a repartir', pr.gananciaNeta, er.gananciaNeta, 'ingreso', {subtotal:true})}
         ${fila(`${er.socio1Nombre} (${pctTxt(er.socio1Pct)})`, pr.gananciaNeta*er.socio1Pct/100, er.socio1Monto, 'ingreso', {indent:true})}
         ${fila(`${er.socio2Nombre} (${pctTxt(er.socio2Pct)})`, pr.gananciaNeta*er.socio2Pct/100, er.socio2Monto, 'ingreso', {indent:true})}
@@ -2970,13 +3023,15 @@ function recomputeBuildTotals(){
     <div class="summary-line sub"><span>IIBB</span><span class="mono">${fmt(impIIBB)}</span></div>
     <div class="summary-line"><span>+ Impuestos</span><span class="mono">${fmt(impuestosARS)}</span></div>
     <div class="summary-line divider total"><span>Subtotal presupuesto</span><span class="mono">${fmt(subtotalPresupuesto)}${usd(subtotalPresupuesto)}</span></div>
-    <div class="summary-line sub"><span>− Descuento (${(+document.getElementById('pb-descuento').value||0)}%, s/ subtotal sin IVA)</span><span class="mono">${fmt(descuentoARS)}</span></div>
+    <div class="summary-line desc-line"><span><b>− Descuento (${(+document.getElementById('pb-descuento').value||0)}% sobre el subtotal sin IVA)</b>${descuentoARS>0?`<br><span class="desc-nota">Sale de la ganancia: el beneficio baja de ${fmt(beneficioARS)} a <b>${fmt(gananciaNeta)}</b></span>`:''}</span><span class="mono"><b>${descuentoARS>0?'− ':''}${fmt(descuentoARS)}</b></span></div>
     <div class="summary-line total"><span>Subtotal previo de comisiones</span><span class="mono">${fmt(subtotalPrevioComisiones)}</span></div>
     <div class="summary-line sub"><span>+ ${comisionLabel}</span><span class="mono">${fmt(comisionVendedor)}</span></div>
     <div class="summary-line total"><span>Presupuesto sin IVA</span><span class="mono">${fmt(presupuestoSinIva)}</span></div>
     <div class="summary-line sub"><span>+ IVA</span><span class="mono">${fmt(ivaARS)}</span></div>
     <div class="summary-line grand"><span>Presupuesto con IVA — lo que se factura</span><span class="mono">${fmt(totalConIva)}</span></div>
-    <div class="summary-line divider" style="margin-top:16px;"><span>Ganancia neta a repartir (beneficio − descuento, sin restar comisión)</span><span class="mono">${fmt(gananciaNeta)}</span></div>
+    <div class="summary-line divider" style="margin-top:16px;"><span>Beneficio</span><span class="mono">${fmt(beneficioARS)}</span></div>
+    <div class="summary-line"><span><b>− Descuento</b></span><span class="mono"><b>${descuentoARS>0?'− ':''}${fmt(descuentoARS)}</b></span></div>
+    <div class="summary-line total"><span><b>Ganancia neta a repartir</b> (sin restar comisión)</span><span class="mono"><b>${fmt(gananciaNeta)}</b></span></div>
     <div class="summary-line sub"><span>${socio1Nombre} (${socio1Pct}%)</span><span class="mono">${fmt(socio1Monto)}</span></div>
     <div class="summary-line sub"><span>${socio2Nombre} (${socio2Pct}%)</span><span class="mono">${fmt(socio2Monto)}</span></div>
     <div class="summary-line sub"><span>AQ — empresa (resto)</span><span class="mono">${fmt(aqMonto)}</span></div>
@@ -3796,6 +3851,44 @@ function eliminarBono(obraId, bonoId, trabajadorId, mes){
   renderAll();
   if(trabajadorId) openModalDetalleSueldo(trabajadorId, mes);
 }
+// Recibo para el personal por día (en negro): sin logo, sin datos de la
+// empresa y sin el pie del sistema — reemplaza al talonario. Uno por persona
+// y por quincena; el botón de arriba del historial saca todos juntos (dos
+// por hoja).
+function reciboNegroHtml(t, mes, q){
+  const d = desgloseQuincena(t, mes, q);
+  const ultimo = new Date(+mes.slice(0,4), +mes.slice(5,7), 0).getDate();
+  const rango = q===1 ? `del 1 al 15` : `del 16 al ${ultimo}`;
+  const sub = d.base + d.montoHorasExtra + d.montoViaje + d.totalBonos + (d.presentismo||0);
+  const adel = r2(sub - d.total);
+  const fila = (txt, monto, signo)=> monto ? `<tr><td>${txt}</td><td class="num">${signo||''}${fmt(monto)}</td></tr>` : '';
+  return `<div class="recibo">
+    <div class="rec-tit"><b>RECIBO</b><span>${q}ª quincena de ${mesLabel(mes)} (${rango})</span></div>
+    <p>Recibí la suma de <b>${fmt(d.total)}</b> en concepto de jornales de la ${q}ª quincena de ${mesLabel(mes)}, según el siguiente detalle:</p>
+    <table><tbody>
+      <tr><td>Días trabajados (${d.diasTrabajados} × ${fmt(d.valorDia)})</td><td class="num">${fmt(d.base)}</td></tr>
+      ${fila(`Horas extra (${String(d.horasExtra).replace('.',',')} h × ${fmt(d.valorHora)})`, d.montoHorasExtra)}
+      ${fila(`Viaje (${d.diasViaje} día${d.diasViaje===1?'':'s'} × ${fmt(d.valorViaje)})`, d.montoViaje)}
+      ${(d.bonos||[]).map(b=>fila('Bono'+(b.nota?' — '+escHtml(b.nota):''), +b.monto||0)).join('')}
+      ${fila('Adelantos', adel, '− ')}
+      <tr class="rec-tot"><td>Total recibido</td><td class="num">${fmt(d.total)}</td></tr>
+    </tbody></table>
+    <div class="rec-firmas"><div><span class="rec-linea"></span>Fecha</div><div><span class="rec-linea"></span>Firma</div><div><span class="rec-linea"></span>Aclaración: ${escHtml(t.nombre)}</div></div>
+  </div>`;
+}
+const RECIBO_CSS = `<style>
+  .recibo{border:1px dashed #9AA3A1;border-radius:6px;padding:16px 18px;margin:0 0 22px;page-break-inside:avoid;break-inside:avoid;}
+  .rec-tit{display:flex;justify-content:space-between;align-items:baseline;border-bottom:1px solid #14181C;padding-bottom:6px;margin-bottom:8px;} .rec-tit b{font-size:16px;letter-spacing:.08em;} .rec-tit span{font-size:12px;color:#39403f;}
+  .recibo p{margin:6px 0 8px;font-size:13px;} .recibo table{margin:6px 0;} .recibo td{padding:5px 8px;}
+  .recibo tr.rec-tot td{font-weight:700;font-size:13.5px;border-top:2px solid #14181C;}
+  .rec-firmas{display:flex;gap:18px;margin-top:34px;font-size:11.5px;color:#39403f;} .rec-firmas div{flex:1;text-align:center;} .rec-linea{display:block;border-top:1px solid #333;margin-bottom:5px;}
+</style>`;
+function imprimirRecibosNegro(mes, q, trabajadorId){
+  const lista = (trabajadorId ? [getTrabajador(trabajadorId)] : state.trabajadores.filter(esPorDia).slice().sort((a,b)=>a.nombre.localeCompare(b.nombre)))
+    .filter(t=>t && esPorDia(t) && (trabajadorId || desgloseQuincena(t, mes, q).total > MEDIO_CENTAVO));
+  if(!lista.length){ alert(`No hay personal por día con algo para cobrar en la ${q}ª quincena de ${mesLabel(mes)}.`); return; }
+  abrirVentanaImpresion(`Recibos ${q}ª quincena — ${mesLabel(mes)}`, RECIBO_CSS + lista.map(t=>reciboNegroHtml(t, mes, q)).join(''), {sinPie:true});
+}
 function imprimirDetalleSueldo(trabajadorId, mes){
   const t = getTrabajador(trabajadorId); if(!t) return;
   const header = printHeaderHtml('DETALLE DE SUELDO', t.nombre, [mesLabel(mes), `${t.puesto} · ${sueldoTrabajadorTxt(t)}`]);
@@ -3907,7 +4000,7 @@ function renderJornalesHistorial(){
     const bonos = bonosDeQuincena(id, mes, 1).concat(bonosDeQuincena(id, mes, 2)).reduce((a,b)=>a+(Number(b.monto)||0),0);
     const pres = presentismoDelMes(t, mes);
     granT+=trabajado; granA+=ausente; granJ+=(esPorDia(t)?0:justificada); granVac+=vacaciones; granV+=viaje; granB+=bonos; granP+=pres.monto; granAd+=adelantos; granQ1+=q1; granQ2+=q2;
-    return `<tr><td style="font-weight:600;">${t.nombre}</td><td>${t.puesto}</td><td class="num">${esPorDia(t)?'<span style="color:var(--muted);">Por día</span>':fmt(t.sueldoMensual||0)}</td><td class="num">${fmt(diario)}</td><td class="num">${trabajado}</td><td class="num">${esPorDia(t)?'—':ausente}</td><td class="num">${esPorDia(t)?'—':justificada}</td><td class="num" title="${esPorDia(t)?'Por día: las vacaciones no se pagan':'Cobra el sueldo normal'}">${vacaciones}</td><td class="num">${horasExtra}</td><td class="num">${fmt(viaje)}</td><td class="num">${fmt(bonos)}</td><td class="num">${esPorDia(t)?'—':`${fmt(pres.monto)}${pres.modo!=='auto'?' <span class="pres-man" title="Cargado a mano para este mes">✎</span>':''}<br><span class="link-btn" style="font-size:11.5px;" onclick="openModalPresentismo('${id}','${mes}')">Cambiar</span>`}</td><td class="num">${adelantos?'− '+fmt(adelantos):fmt(0)}</td><td class="num">${fmt(q1)}</td><td class="num">${fmt(q2)}</td><td class="num">${fmt(q1+q2)}</td><td><span class="link-btn" onclick="openModalDetalleSueldo('${id}','${mes}')">Detalle</span> · <span class="link-btn" onclick="openModalObrasTrabajador('${id}','${mes}')">Ver obras</span> · <span class="link-btn" onclick="openModalVacaciones('${id}')">Vacaciones</span> · <span class="link-btn" onclick="openModalTrabajador('${id}')">Editar</span></td></tr>`;
+    return `<tr><td style="font-weight:600;">${t.nombre}</td><td>${t.puesto}</td><td class="num">${esPorDia(t)?'<span style="color:var(--muted);">Por día</span>':fmt(t.sueldoMensual||0)}</td><td class="num">${fmt(diario)}</td><td class="num">${trabajado}</td><td class="num">${esPorDia(t)?'—':ausente}</td><td class="num">${esPorDia(t)?'—':justificada}</td><td class="num" title="${esPorDia(t)?'Por día: las vacaciones no se pagan':'Cobra el sueldo normal'}">${vacaciones}</td><td class="num">${horasExtra}</td><td class="num">${fmt(viaje)}</td><td class="num">${fmt(bonos)}</td><td class="num">${esPorDia(t)?'—':`${fmt(pres.monto)}${pres.modo!=='auto'?' <span class="pres-man" title="Cargado a mano para este mes">✎</span>':''}<br><span class="link-btn" style="font-size:11.5px;" onclick="openModalPresentismo('${id}','${mes}')">Cambiar</span>`}</td><td class="num">${adelantos?'− '+fmt(adelantos):fmt(0)}</td><td class="num">${fmt(q1)}</td><td class="num">${fmt(q2)}</td><td class="num">${fmt(q1+q2)}</td><td><span class="link-btn" onclick="openModalDetalleSueldo('${id}','${mes}')">Detalle</span> · ${esPorDia(t)?`Recibo <span class="link-btn" onclick="imprimirRecibosNegro('${mes}',1,'${id}')">1ª</span> / <span class="link-btn" onclick="imprimirRecibosNegro('${mes}',2,'${id}')">2ª</span> · `:''}<span class="link-btn" onclick="openModalObrasTrabajador('${id}','${mes}')">Ver obras</span> · <span class="link-btn" onclick="openModalVacaciones('${id}')">Vacaciones</span> · <span class="link-btn" onclick="openModalTrabajador('${id}')">Editar</span></td></tr>`;
   }).join('') + `<tr class="subtotal-row"><td colspan="4">Total general</td><td class="num">${granT}</td><td class="num">${granA}</td><td class="num">${granJ}</td><td class="num">${granVac}</td><td></td><td class="num">${fmt(granV)}</td><td class="num">${fmt(granB)}</td><td class="num">${fmt(granP)}</td><td class="num">${granAd?'− '+fmt(granAd):fmt(0)}</td><td class="num">${fmt(granQ1)}</td><td class="num">${fmt(granQ2)}</td><td class="num">${fmt(granQ1+granQ2)}</td><td></td></tr>`;
 }
 function diasPorObra(trabajadorId, mes){
@@ -4223,7 +4316,7 @@ function renderObraJornalesCard(o){
       <span class="week-label">${weekLabel(viewedWeek)}</span>
       <button class="nav-arrow" onclick="changeObraJornalesWeek('${o.id}',1)">›</button>
     </div>
-    <div class="card card-table"><table>
+    <div class="card card-table"><table class="tabla-jornales">
       <thead><tr><th>Personal</th><th>Puesto</th><th>L</th><th>M</th><th>M</th><th>J</th><th>V</th><th>S</th><th>D</th><th class="num">Trabajados</th><th class="num">Ausentes</th><th>Horas extra</th><th>Viaje</th><th></th></tr></thead>
       <tbody>${filas || `<tr class="empty-row"><td colspan="14">Todavía no hay trabajadores asignados a esta obra</td></tr>`}</tbody>
     </table></div>
@@ -4684,17 +4777,19 @@ function printCss(){
 // Bloque de encabezado con el logo/datos de la empresa (izquierda) y un
 // badge + título + líneas de detalle (derecha) — igual en todos los
 // documentos imprimibles.
-function printHeaderHtml(badge, titulo, subLineas){
+function printHeaderHtml(badge, titulo, subLineas, opts){
   const e = state.datosEmpresa;
+  const soloLogo = opts && opts.soloLogo;
   return `<div class="head">
       <div class="emp">
         ${e.logoDataUrl?`<img src="${e.logoDataUrl}" alt="Logo" style="max-height:54px;max-width:220px;display:block;margin-bottom:8px;">`:''}
+        ${soloLogo ? '' : `
         <b>${e.nombre}</b>
         ${e.direccion?`<div>${e.direccion}${e.localidad?', '+e.localidad:''}</div>`:''}
         ${e.telefono?`<div>Tel: ${e.telefono}</div>`:''}
         ${e.email?`<div>${e.email}</div>`:''}
         ${e.cuit?`<div>CUIT: ${e.cuit}</div>`:''}
-        ${e.condicionImpositiva?`<div>${e.condicionImpositiva}</div>`:''}
+        ${e.condicionImpositiva?`<div>${e.condicionImpositiva}</div>`:''}`}
       </div>
       <div class="oc">
         <div class="badge">${badge}</div>
@@ -4703,13 +4798,13 @@ function printHeaderHtml(badge, titulo, subLineas){
       </div>
     </div>`;
 }
-function abrirVentanaImpresion(tituloVentana, bodyHtml){
+function abrirVentanaImpresion(tituloVentana, bodyHtml, opts){
   const win = window.open('', '_blank');
   if(!win){ alert('El navegador bloqueó la ventana emergente. Habilitá los pop-ups para descargar el PDF.'); return; }
   win.document.write(`<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"><title>${tituloVentana}</title><style>${printCss()}</style></head>
   <body>
     ${bodyHtml}
-    <div class="foot">Generado por el sistema de gestión de ${state.datosEmpresa.nombre} — ${today()}</div>
+    ${opts && opts.sinPie ? '' : `<div class="foot">Generado por el sistema de gestión de ${state.datosEmpresa.nombre} — ${today()}</div>`}
     <script>window.onload=function(){ window.print(); };<\/script>
   </body></html>`);
   win.document.close();
@@ -6163,16 +6258,40 @@ function quitarPagoQuincena(mes, q){
 // (mismo pagosFiltrados() que usa la tabla) — mismo mecanismo que imprimirOrden.
 /* ---------- Pagos del viernes ----------
    Hoja para el día de pagos: saldos de cada cuenta al iniciar (se cargan a
-   mano y NO se guardan: viven solo en esta pestaña), los pagos con fecha
+   mano y se guardan por fecha en datosEmpresa.saldosViernes — los ve todo
+   el equipo; además se copian en el dispositivo por si el backend todavía
+   no tiene la columna), los pagos con fecha
    de ese día agrupados por tipo y proveedor, y el saldo que queda al final.
    Se arma siempre en el momento desde state.pagos, así que si se edita un
    pago y se le pone esa fecha, aparece solo. */
-const pvState = { fecha:null, agrupar:'junto', saldos:{}, libres:[{nombre:'',saldo:''},{nombre:'',saldo:''}], ocs:{} };
+const pvState = { fecha:null, agrupar:'junto', saldos:{}, ocs:{} };
+const PV_SALDOS_LS = 'aq-saldos-viernes';
+function pvSaldosGuardados(){
+  const deEmpresa = (state.datosEmpresa && state.datosEmpresa.saldosViernes) || {};
+  let local = {}; try{ local = JSON.parse(localStorage.getItem(PV_SALDOS_LS)||'{}') || {}; }catch(e){}
+  return {...local, ...deEmpresa};
+}
+function pvCargarSaldos(fecha){ pvState.saldos = {...(pvSaldosGuardados()[fecha] || {})}; }
+// Se guarda al salir del campo (no en cada tecla). Se conservan las últimas
+// 12 fechas.
+function pvGuardarSaldos(){
+  const fecha = pvState.fecha; if(!fecha) return;
+  const limpio = {}; Object.entries(pvState.saldos).forEach(([k,v])=>{ if(v!=='' && v!=null && !isNaN(+v)) limpio[k] = r2(+v); });
+  const todos = {...pvSaldosGuardados()};
+  if(Object.keys(limpio).length) todos[fecha] = limpio; else delete todos[fecha];
+  const ultimas = Object.keys(todos).sort().slice(-12); const res = {}; ultimas.forEach(f=>res[f]=todos[f]);
+  const antes = JSON.stringify((state.datosEmpresa.saldosViernes||{})[fecha]||{});
+  try{ localStorage.setItem(PV_SALDOS_LS, JSON.stringify(res)); }catch(e){}
+  if(antes===JSON.stringify(limpio)) return;
+  state.datosEmpresa.saldosViernes = res;
+  marcarEditadoDatosEmpresa();
+  renderAll();
+}
 function pvViernesPorDefecto(){
   const d = new Date(today()+'T12:00'); d.setDate(d.getDate() + ((5 - d.getDay() + 7) % 7));
   return d.toISOString().slice(0,10);
 }
-function pvSetFecha(v){ pvState.fecha = v || pvViernesPorDefecto(); renderPagosViernes(); }
+function pvSetFecha(v){ pvState.fecha = v || pvViernesPorDefecto(); pvCargarSaldos(pvState.fecha); const box=document.getElementById('pv-saldos'); if(box) box.dataset.cuentas=''; renderPagosViernes(); }
 const PV_CUENTAS_FIJAS = [...BANCOS.map(b=>['banco-'+b.toLowerCase(), 'Banco '+b]), ['efectivo','Efectivo'],['fima-costosFijos','FIMA · Costos Fijos'],['fima-jornales','FIMA · Jornales'],['fima-obras','FIMA · Obras']];
 function pvCuentaDe(formaPago, fondo){
   if(fondo || formaPago==='FIMA') return 'fima-'+(fondo||'otros');
@@ -6195,7 +6314,6 @@ function pvCuentaLabel(k){
   if(k==='saldofavor') return 'Saldo a favor del proveedor';
   if(k==='banco') return 'Banco sin especificar';
   if(k.startsWith('fima-')) return 'FIMA · '+(fondoLabel[k.slice(5)]||k.slice(5));
-  if(k.startsWith('libre')) return pvState.libres[+k.slice(5)]?.nombre || '';
   return k;
 }
 const pvCuentaCorta = (k)=> k==='banco' ? 'Banco (sin especificar)' : pvCuentaLabel(k);
@@ -6227,10 +6345,10 @@ const PV_TIPOS = [['fijo','Costos fijos'],['obra','Pagos de obra'],['variable','
 function pvCuentasDelDia(pagos){
   const ks = PV_CUENTAS_FIJAS.map(c=>c[0]);
   pagos.forEach(p=>{ if(!ks.includes(p.cuenta)) ks.push(p.cuenta); });
-  return [...ks, 'libre0', 'libre1'];
+  return ks;
 }
 function pvSaldoIni(k){
-  const v = k.startsWith('libre') ? pvState.libres[+k.slice(5)].saldo : pvState.saldos[k];
+  const v = pvState.saldos[k];
   return (v===''||v==null||isNaN(+v)) ? null : +v;
 }
 // Hoja (la misma en pantalla y en el PDF). `pdf` cambia solo detalles de estilo.
@@ -6276,10 +6394,10 @@ function pvHojaHtml(enPantalla){
   cuentas.forEach(k=>{
     const v = pvSaldoIni(k), sal = salidas[k]||0, fin = v==null ? null : v - sal;
     if(fin==null) faltaFin = true; else tFin += fin;
-    h += `<tr><td>${nombre(k)}</td><td class="num">${v==null?linea:fmt(v)}</td><td class="num">${sal?'− '+fmt(sal):(k.startsWith('libre')?linea:'—')}</td><td class="num${fin!=null&&fin<-MEDIO_CENTAVO?' pv-neg':''}"><b>${fin==null?linea:fmt(fin)}</b></td></tr>`;
+    h += `<tr><td>${nombre(k)}</td><td class="num">${v==null?linea:fmt(v)}</td><td class="num">${sal?'− '+fmt(sal):'—'}</td><td class="num${fin!=null&&fin<-MEDIO_CENTAVO?' pv-neg':''}"><b>${fin==null?linea:fmt(fin)}</b></td></tr>`;
   });
   h += `<tr class="pv-tot"><td>Total</td><td class="num">${falta?linea:fmt(tIni)}</td><td class="num">− ${fmt(total)}</td><td class="num">${faltaFin?linea:fmt(tFin)}</td></tr></tbody></table>`;
-  h += `<div class="pv-nota">Los saldos al iniciar se cargan a mano el mismo día; las líneas vacías son para completar a mano. Solo figuran los pagos con fecha ${fmtFecha(fecha)}.</div>`;
+  h += `<div class="pv-nota">Los saldos al iniciar se cargan a mano y quedan guardados para esa fecha; las líneas vacías son para completar a mano. Solo figuran los pagos con fecha ${fmtFecha(fecha)}.</div>`;
   return h;
 }
 // Última cuenta que se usó con un proveedor (para sugerirla en la hoja).
@@ -6352,18 +6470,18 @@ function pvMarcarPagado(pagoId, idx){
   renderAll(); toast('Pago marcado como pagado');
 }
 function renderPagosViernes(){
-  if(!pvState.fecha) pvState.fecha = pvViernesPorDefecto();
+  if(!pvState.fecha){ pvState.fecha = pvViernesPorDefecto(); pvCargarSaldos(pvState.fecha); }
+  else if(!Object.keys(pvState.saldos).length) pvCargarSaldos(pvState.fecha);
   const fEl = document.getElementById('pv-fecha'); if(document.activeElement!==fEl) fEl.value = pvState.fecha;
   document.getElementById('pv-agrupar').value = pvState.agrupar;
   // Los campos de saldo se dibujan solo si cambian las cuentas, para no
   // perder lo que se está tipeando cuando la pantalla se refresca sola.
-  const cuentas = pvCuentasDelDia(pagosDelViernes(pvState.fecha)).filter(k=>!k.startsWith('libre'));
+  const cuentas = pvCuentasDelDia(pagosDelViernes(pvState.fecha));
   const box = document.getElementById('pv-saldos');
   const firma = cuentas.join('|');
   if(box.dataset.cuentas!==firma){
     box.dataset.cuentas = firma;
-    box.innerHTML = cuentas.map(k=>`<div class="pv-saldo"><label>${pvCuentaLabel(k)}</label><input class="mono-in" type="number" step="0.01" placeholder="Vacío = a mano" value="${pvState.saldos[k]??''}" oninput="pvState.saldos['${k}']=this.value;pvRefrescarHoja()"></div>`).join('') +
-      pvState.libres.map((l,i)=>`<div class="pv-saldo libre"><label>Cuenta libre</label><input placeholder="Nombre (opcional)" value="${escAttr(l.nombre)}" oninput="pvState.libres[${i}].nombre=this.value;pvRefrescarHoja()" style="margin-bottom:6px;"><input class="mono-in" type="number" step="0.01" placeholder="Saldo (opcional)" value="${l.saldo}" oninput="pvState.libres[${i}].saldo=this.value;pvRefrescarHoja()"></div>`).join('');
+    box.innerHTML = cuentas.map(k=>`<div class="pv-saldo"><label>${pvCuentaLabel(k)}</label><input class="mono-in" type="number" step="0.01" placeholder="Vacío = a mano" value="${pvState.saldos[k]??''}" oninput="pvState.saldos['${k}']=this.value;pvRefrescarHoja()" onchange="pvGuardarSaldos()"></div>`).join('');
   }
   const ocs = (state.ordenesCompra||[]).filter(o=>['pendiente','autorizada'].includes(o.estado));
   document.getElementById('pv-ocs-card').classList.toggle('hidden', !ocs.length);
@@ -6388,7 +6506,7 @@ function fechaLargaTxt(iso){
   return `${dias[d.getDay()]} ${d.getDate()} de ${meses[d.getMonth()]} de ${d.getFullYear()}`;
 }
 function imprimirPagosViernes(){
-  const header = printHeaderHtml('PAGOS DEL DÍA', 'Pagos del '+fechaLargaTxt(pvState.fecha), ['Uso interno — tesorería']);
+  const header = printHeaderHtml('PAGOS DEL DÍA', 'Pagos del '+fechaLargaTxt(pvState.fecha), ['Uso interno — tesorería'], {soloLogo:true});
   const css = `<style>
     .pv-sec{display:flex;justify-content:space-between;font-weight:700;font-size:11.5px;text-transform:uppercase;letter-spacing:.04em;margin:16px 0 4px;}
     .pv-grupo{display:flex;justify-content:space-between;font-weight:700;font-size:12px;margin:12px 0 0;}
@@ -6401,7 +6519,7 @@ function imprimirPagosViernes(){
     .pv-neg{color:#C0463D;} .pv-nota{font-size:10.5px;color:#6B7573;font-style:italic;margin-top:8px;} .pv-vacio{color:#6B7573;font-size:12px;}
   </style>`;
   abrirVentanaImpresion('Pagos del '+pvState.fecha, `${css}${header}${pvHojaHtml()}
-    <div class="firmas"><div class="firma"><div class="linea">Preparó</div></div><div class="firma"><div class="linea">Tesorería</div></div><div class="firma"><div class="linea">Aprobó</div></div></div>`);
+    <div class="firmas"><div class="firma"><div class="linea">Preparó</div></div><div class="firma"><div class="linea">Tesorería</div></div><div class="firma"><div class="linea">Aprobó</div></div></div>`, {sinPie:true});
 }
 function imprimirPagos(){
   const rows = pagosFiltrados();
@@ -7759,7 +7877,7 @@ function obrasDelAnio(anio){
   ).map(o=>{
     const er = obraEstadoResultados(o);
     const desvio = obraSinPresupuesto(o) ? null : (er.costosTotal/obraPresTotal(o) - 1);
-    return {o, ventasTotales:er.ventasTotales, ventas:er.ventas, costos:er.costosTotal, ganancia:er.gananciaNeta, margen: er.ventas>MEDIO_CENTAVO ? er.gananciaNeta/er.ventas : null, desvio};
+    return {o, ventasTotales:er.ventasTotales, ventas:er.ventas, costos:er.costosTotal, ganancia:er.gananciaAntesGanancias, margen: er.ventas>MEDIO_CENTAVO ? er.gananciaAntesGanancias/er.ventas : null, desvio};
   }).sort((a,b)=>b.ganancia-a.ganancia);
 }
 const pctTxt = (x)=> x===null || !isFinite(x) ? '—' : `${x>=0?'+':''}${Math.round(x*100)}%`;

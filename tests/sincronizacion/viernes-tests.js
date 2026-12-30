@@ -52,7 +52,8 @@ const esperarGuardado=async p=>{ await p.waitForTimeout(1200); await p.waitForFu
     txt=await A.textContent('#pv-hoja');
     ok(/10\.000,00/.test(txt)&&/9\.000,00/.test(txt), 'banco: 10.000 al iniciar − 1.000 = 9.000 al final');
     const lineas=await A.$$eval('#pv-hoja .pv-linea',e=>e.length);
-    ok(lineas>=6, 'saldos vacíos y cuentas libres salen como línea para completar ('+lineas+')');
+    ok(lineas>=4, 'saldos vacíos salen como línea para completar ('+lineas+')');
+    ok(await A.$$eval('#pv-saldos .pv-saldo.libre',e=>e.length)===0 && !/Cuenta libre/.test(txt), 'ya no hay cuentas libres');
     // Una edición de otro dato no borra lo tipeado
     await A.evaluate(()=>renderAll());
     ok(await A.inputValue('#pv-saldos .pv-saldo:nth-child(1) input')==='10000', 'el saldo cargado se mantiene al refrescarse la pantalla');
@@ -65,21 +66,27 @@ const esperarGuardado=async p=>{ await p.waitForTimeout(1200); await p.waitForFu
     await A.check('#pv-ocs input[type=checkbox]');
     txt=await A.textContent('#pv-hoja');
     ok(/Placas/.test(txt)&&/OC 77/.test(txt)&&/OC sin comprar/.test(txt), 'una OC sin comprar tildada entra con su número');
-    // Cuenta libre con nombre
-    await A.fill('#pv-saldos .pv-saldo.libre input >> nth=0','Caja chica');
-    ok(/Caja chica/.test(await A.textContent('#pv-hoja')), 'cuenta libre con nombre');
+    // El saldo se guarda al salir del campo, por fecha
+    await A.dispatchEvent('#pv-saldos .pv-saldo:nth-child(1) input','change');
+    await esperarGuardado(A);
+    await A.evaluate(()=>pvSetFecha('2027-01-15'));
+    ok(await A.inputValue('#pv-saldos .pv-saldo:nth-child(1) input')==='', 'otra fecha arranca con los saldos vacíos');
+    await A.evaluate((F)=>pvSetFecha(F),F);
+    ok(await A.inputValue('#pv-saldos .pv-saldo:nth-child(1) input')==='10000', 'al volver a la fecha, recuerda el saldo cargado');
     // PDF
-    await A.evaluate(()=>imprimirPagosViernes());
+    await A.evaluate(()=>{ state.datosEmpresa.nombre='Aislaciones de prueba SA'; state.datosEmpresa.cuit='30-11111111-1'; imprimirPagosViernes(); });
     const pdf=await A.evaluate(()=>window.__impreso);
+    ok(!/Aislaciones de prueba SA|30-11111111-1/.test(pdf), 'el PDF no lleva los datos de la empresa (solo el logo)');
     ok(/viernes 8 de enero de 2027/.test(pdf)&&/Saldos al iniciar el día/.test(pdf)&&/Saldos al final del día/.test(pdf)&&/Tesorería/.test(pdf)&&!/Sin fecha<|Vencido/.test(pdf), 'PDF de un solo día con saldos, pagos y firmas');
-    // Los saldos no se guardan en la planilla
+    // Los saldos quedan en la planilla (datos de la empresa), por fecha
     const st=await dump();
-    ok(!JSON.stringify(st).includes('Caja chica'), 'los saldos y cuentas libres no se guardan');
+    ok(+(((st.datosEmpresa||{}).saldosViernes||{})[F]||{})['banco-galicia']===10000, 'el saldo al iniciar quedó guardado en la planilla para esa fecha');
     ok((st.pagos||[]).find(p=>p.id==='jueves')?.fechaPago===F, 'la fecha editada quedó guardada');
     // Otra pestaña (recarga) también lo ve
     const B=await tab(b);
     await B.evaluate((F)=>{ showView('pagos'); setPagosFilter('viernes'); pvSetFecha(F); },F);
     ok(/Del jueves/.test(await B.textContent('#pv-hoja')), 'al recargar la app, el pago editado sigue apareciendo ese viernes');
+    ok(await B.inputValue('#pv-saldos .pv-saldo:nth-child(1) input')==='10000', 'otra pestaña (otra persona) ve el saldo guardado');
     // Celular
     await A.setViewportSize({width:390,height:800});
     await A.waitForTimeout(300);
