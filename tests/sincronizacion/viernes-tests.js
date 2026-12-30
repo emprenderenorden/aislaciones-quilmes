@@ -62,10 +62,9 @@ const esperarGuardado=async p=>{ await p.waitForTimeout(1200); await p.waitForFu
     await esperarGuardado(A);
     txt=await A.textContent('#pv-hoja');
     ok(/Del jueves/.test(txt)&&/9\.800,00/.test(txt), 'un pago editado con fecha de ese viernes aparece al volver a abrir (total 9.800)');
-    // OC tildada a mano
-    await A.check('#pv-ocs input[type=checkbox]');
-    txt=await A.textContent('#pv-hoja');
-    ok(/Placas/.test(txt)&&/OC 77/.test(txt)&&/OC sin comprar/.test(txt), 'una OC sin comprar tildada entra con su número');
+    // Ya no hay OC sin comprar opcionales
+    txt=await A.textContent('#view-pagos');
+    ok(await A.$$eval('#pv-ocs',e=>e.length)===0 && !/OC sin comprar|Placas/.test(txt), 'no hay sección de OC sin comprar (opcional)');
     // El saldo se guarda al salir del campo, por fecha
     await A.dispatchEvent('#pv-saldos .pv-saldo:nth-child(1) input','change');
     await esperarGuardado(A);

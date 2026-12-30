@@ -247,6 +247,13 @@
   .pagos-filtros{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:-4px 0 14px;}
   .pagos-filtros select{border:1px solid var(--line);border-radius:8px;padding:7px 10px;font-size:13px;font-family:'Montserrat',sans-serif;background:var(--surface);max-width:100%;}
   .pagos-filtros .sub{font-size:12.5px;color:var(--muted);margin-left:auto;}
+  .apagar-barra{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin:6px 0 8px;font-size:12.5px;}
+  .apagar-chk{display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--muted);cursor:pointer;}
+  th.ordenable{cursor:pointer;user-select:none;}
+  th.ordenable::after{content:' ↕';opacity:.35;font-size:10px;}
+  th.ordenable[data-orden="asc"]::after{content:' ▲';opacity:1;} th.ordenable[data-orden="desc"]::after{content:' ▼';opacity:1;}
+  .apagar-tag{display:inline-block;font-size:10.5px;font-weight:700;border-radius:6px;padding:1px 6px;margin-left:4px;font-family:'Montserrat',sans-serif;white-space:nowrap;}
+  .apagar-tag.vencido{background:#fde2df;color:var(--bad);} .apagar-tag.viernes{background:var(--teal-soft);color:var(--teal-deep);}
   .apagar-grupo{display:flex;justify-content:space-between;align-items:flex-end;gap:10px;margin:18px 0 8px;font-size:14px;}
   .apagar-grupo span{display:block;font-size:12px;color:var(--muted);font-weight:400;}
   .apagar-grupo.vencido b{color:var(--bad);}
@@ -416,6 +423,22 @@
 
   /* Pagos del viernes */
   .pv-row{display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end;}
+  .pv-fecha-field{position:relative;}
+  .pv-fecha-btn{font:inherit;font-size:14px;padding:9px 12px;border:1px solid var(--line);border-radius:10px;background:#fff;cursor:pointer;min-width:230px;text-align:left;}
+  .pv-cal{position:absolute;z-index:30;top:100%;left:0;margin-top:4px;background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.14);padding:10px;width:286px;}
+  .pv-cal-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;} .pv-cal-head b{text-transform:capitalize;font-size:14px;}
+  .pv-cal-head button{border:none;background:none;font-size:20px;cursor:pointer;padding:0 8px;color:var(--teal-deep);}
+  .pv-cal-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:3px;}
+  .pv-cal-sem span{text-align:center;font-size:11px;color:var(--muted);font-weight:600;}
+  .pv-cal-grid button{border:1px solid transparent;background:none;border-radius:8px;height:34px;font:inherit;font-size:13px;cursor:pointer;}
+  .pv-cal-grid button:hover{border-color:var(--line);}
+  .pv-cal-grid button.hecho{background:#d6f0de;color:#1e6b3c;font-weight:700;}
+  .pv-cal-grid button.pend{background:#fde7bd;color:#7a4d00;font-weight:700;}
+  .pv-cal-grid button.hecho.pend{background:linear-gradient(135deg,#d6f0de 50%,#fde7bd 50%);}
+  .pv-cal-grid button.hoy{border-color:var(--teal-deep);} .pv-cal-grid button.sel{outline:2px solid var(--teal-deep);outline-offset:-2px;}
+  .pv-cal-ley{display:flex;gap:12px;flex-wrap:wrap;font-size:11px;color:var(--muted);margin-top:8px;} .pv-cal-ley i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:4px;vertical-align:-1px;}
+  .pv-cal-ley i.hecho{background:#d6f0de;border:1px solid #9fd3b0;} .pv-cal-ley i.pend{background:#fde7bd;border:1px solid #e8c27a;}
+  .pv-cal-pie{display:flex;gap:14px;margin-top:6px;font-size:12px;}
   .pv-row .field{min-width:180px;}
   .pv-saldos{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:10px;}
   .pv-saldo{border:1px solid var(--line);border-radius:10px;padding:10px;}
@@ -778,7 +801,7 @@
     <div class="hidden" id="pagos-viernes">
       <div class="card" style="margin-bottom:14px;">
         <div class="pv-row">
-          <div class="field"><label>Fecha</label><input type="date" id="pv-fecha" onchange="pvSetFecha(this.value)"></div>
+          <div class="field pv-fecha-field"><label>Fecha</label><button type="button" id="pv-fecha-btn" class="pv-fecha-btn" onclick="pvToggleCal()"></button><input type="hidden" id="pv-fecha"><div id="pv-cal" class="pv-cal hidden"></div></div>
           <div class="field"><label>Proveedores repetidos</label><select id="pv-agrupar" onchange="pvState.agrupar=this.value;renderPagosViernes()"><option value="junto">Todo junto por proveedor</option><option value="linea">Uno por línea</option></select></div>
           <button class="btn btn-primary" onclick="imprimirPagosViernes()">⬇ Descargar PDF</button>
         </div>
@@ -788,11 +811,6 @@
         <h3 style="margin:0 0 4px;font-size:15px;">Saldos al iniciar el día</h3>
         <div class="sub" style="font-size:12px;margin-bottom:10px;">Quedan guardados para esa fecha y los ve todo el equipo (si se cambia la fecha, se ven los de ese día). Si un saldo queda vacío, en el PDF sale una línea para completarlo a mano.</div>
         <div class="pv-saldos" id="pv-saldos"></div>
-      </div>
-      <div class="card" style="margin-bottom:14px;" id="pv-ocs-card">
-        <h3 style="margin:0 0 4px;font-size:15px;">Órdenes de compra sin comprar (opcional)</h3>
-        <div class="sub" style="font-size:12px;margin-bottom:8px;">No tienen fecha de pago, así que no entran solas. Tildá solo si alguna se paga este día. Las OC ya compradas entran si su pago tiene esta fecha.</div>
-        <div style="overflow-x:auto;"><table class="pv-oc"><thead><tr><th></th><th>OC</th><th>Proveedor</th><th>Obra</th><th>Estado</th><th class="num">Monto</th><th>Sale de</th></tr></thead><tbody id="pv-ocs"></tbody></table></div>
       </div>
       <div class="pv-hoja-wrap"><div class="pv-hoja" id="pv-hoja"></div></div>
     </div>
@@ -6166,35 +6184,71 @@ function grupoAPagar(p, viernes){
   return 'proximos';
 }
 const salidaDePago = (p)=> p.formaPago==='FIMA' || p.origenFondo ? 'FIMA · '+(fondoLabel[p.origenFondo]||'sin fondo') : salidaTxt(p.formaPago||'A definir');
+// Fecha en que se cargó un gasto: sale del id (newId arranca con la hora en
+// base 36). Si no se puede leer (ids viejos o importados), queda sin fecha y
+// se ordena por la posición en la lista (lo de más abajo es lo más nuevo).
+function fechaCargaPago(p){
+  const m = String(p.id||'').match(/^[a-z]+([0-9a-z]{8,9})-/); if(!m) return null;
+  const ms = parseInt(m[1], 36);
+  return (ms > Date.UTC(2020,0,1) && ms < Date.UTC(2040,0,1)) ? ms : null;
+}
+// A pagar: una sola tabla, por defecto lo último cargado arriba; se ordena
+// tocando el título de cada columna (▲▼). El orden elegido y la columna
+// "Cargado" (oculta por defecto) se recuerdan en cada dispositivo.
+const APAGAR_LS = 'aq-apagar-orden';
+function apagarPrefs(){
+  try{ const v = JSON.parse(localStorage.getItem(APAGAR_LS)||'null'); if(v && v.col) return {col:v.col, dir:v.dir==='asc'?'asc':'desc', cargado:!!v.cargado}; }catch(e){}
+  return {col:'cargado', dir:'desc', cargado:false};
+}
+let apagarOrden = apagarPrefs();
+function apagarGuardarPrefs(){ try{ localStorage.setItem(APAGAR_LS, JSON.stringify(apagarOrden)); }catch(e){} }
+function apagarOrdenar(col){
+  if(apagarOrden.col===col) apagarOrden.dir = apagarOrden.dir==='asc' ? 'desc' : 'asc';
+  else { apagarOrden.col = col; apagarOrden.dir = (col==='cargado' || col==='saldo') ? 'desc' : 'asc'; }
+  apagarGuardarPrefs(); renderPagosAPagar();
+}
+function apagarMostrarCargado(on){ apagarOrden.cargado = !!on; apagarGuardarPrefs(); renderPagosAPagar(); }
+const APAGAR_ESTADO_ORDEN = {vencido:0, viernes:1, proximos:2, sinfecha:3};
 function renderPagosAPagar(){
   const viernes = pvViernesPorDefecto();
   const rows = pagosFiltrados();
-  const grupos = {vencido:[], viernes:[], proximos:[], sinfecha:[]};
-  rows.forEach(p=>grupos[grupoAPagar(p, viernes)].push(p));
-  const titulos = {vencido:['Vencidos sin pagar','Tenían fecha de pago y todavía no se pagaron'], viernes:[`Este viernes (${fmtFecha(viernes)})`, 'Los que se pagan en la próxima hoja de pagos'], proximos:['Próximos viernes',''], sinfecha:['Sin fecha de pago','Todavía no se decidió cuándo se pagan']};
   const total = rows.reduce((a,p)=>a+pagoSaldoAPagar(p),0);
   document.getElementById('pagos-filtros-resumen').textContent = `${rows.length} gasto${rows.length===1?'':'s'} a pagar · ${fmt(total)}`;
+  const pos = new Map(state.pagos.map((p,i)=>[p.id,i]));
+  const provTxt = (p)=> getProveedor(p.proveedorId)?.nombre || '';
+  const destTxt = (p)=> p.obraId ? (getObra(p.obraId)?.code||'') : destinoPagoTxt(p);
+  const claves = {
+    cargado: p=>[fechaCargaPago(p)||0, pos.get(p.id)||0],
+    proveedor: p=>[normTexto(provTxt(p)||'~'), normTexto(p.concepto)],
+    destino: p=>[normTexto(destTxt(p))],
+    factura: p=>[normTexto([p.numeroFactura, p.numeroOC].filter(Boolean).join(' ')||'~')],
+    fecha: p=>[p.fechaPago||'9999-99-99'],
+    estado: p=>[APAGAR_ESTADO_ORDEN[grupoAPagar(p, viernes)], p.fechaPago||'9999'],
+    salida: p=>[normTexto(salidaDePago(p))],
+    saldo: p=>[pagoSaldoAPagar(p)],
+  };
+  const clave = claves[apagarOrden.col] || claves.cargado, signo = apagarOrden.dir==='asc' ? 1 : -1;
+  const cmp = (a,b)=>{ const ka = clave(a), kb = clave(b); for(let i=0;i<ka.length;i++){ if(ka[i]<kb[i]) return -signo; if(ka[i]>kb[i]) return signo; } return (pos.get(b.id)||0)-(pos.get(a.id)||0); };
+  const lista = rows.slice().sort(cmp);
   const fila = (p)=>{
     const est = pagoEstado(p), {dot, txt} = pagoEstadoInfo(est, p);
     const prov = getProveedor(p.proveedorId);
     const destino = p.obraId ? `<span class="link-btn" onclick="goToObra('${p.obraId}')"><span class="obra-code">${getObra(p.obraId)?.code||''}</span></span>` : destinoPagoTxt(p);
     const doc = ([p.numeroFactura, p.numeroOC].filter(Boolean).join(' · ') || '—') + facturaArchivoHtml(p, true);
     const g = grupoAPagar(p, viernes);
+    const etiqueta = g==='vencido' ? '<span class="apagar-tag vencido">Vencido</span>' : g==='viernes' ? '<span class="apagar-tag viernes">Este viernes</span>' : '';
+    const fc = fechaCargaPago(p);
     let acc = `<span class="link-btn" onclick="openModalFinalizarPago('${p.id}')">Pagar</span>`;
     if(g==='sinfecha' || g==='vencido' || (g==='proximos' && est!=='programado')) acc += ` · <span class="link-btn" onclick="programarParaViernes('${p.id}')" title="Ponerle fecha de pago el viernes ${fmtFecha(viernes)}">Pasar al viernes ${fmtFecha(viernes).slice(0,5)}</span>`;
     if(!ocLigadaAPago(p.id) && !p.origenFondo) acc += ` · <span class="link-btn" onclick="openModalCompra(null,'${p.id}')">Editar</span>`;
-    return `<tr><td><b>${prov?prov.nombre:'Sin proveedor'}</b><div class="sub" style="font-size:12px;color:var(--muted);">${p.concepto}</div></td><td>${destino}</td><td>${doc}</td><td class="mono">${p.fechaPago?fmtFecha(p.fechaPago):'—'}</td><td><span class="estado-dot ${dot}"></span>${txt}</td><td>${salidaDePago(p)}</td><td class="num">${fmt(pagoSaldoAPagar(p))}</td><td>${acc}</td></tr>`;
+    return `<tr class="apagar-${g}">${apagarOrden.cargado?`<td class="mono">${fc?fmtFecha(new Date(fc - new Date(fc).getTimezoneOffset()*60000).toISOString().slice(0,10)):'—'}</td>`:''}<td><b>${prov?prov.nombre:'Sin proveedor'}</b><div class="sub" style="font-size:12px;color:var(--muted);">${p.concepto}</div></td><td>${destino}</td><td>${doc}</td><td class="mono">${p.fechaPago?fmtFecha(p.fechaPago):'—'}${etiqueta?' '+etiqueta:''}</td><td><span class="estado-dot ${dot}"></span>${txt}</td><td>${salidaDePago(p)}</td><td class="num">${fmt(pagoSaldoAPagar(p))}</td><td>${acc}</td></tr>`;
   };
-  const orden = (a,b)=>(a.fechaPago||'').localeCompare(b.fechaPago||'') || (getProveedor(a.proveedorId)?.nombre||'').localeCompare(getProveedor(b.proveedorId)?.nombre||'');
-  let h = '';
-  ['vencido','viernes','proximos','sinfecha'].forEach(k=>{
-    const lista = grupos[k].sort(orden); if(!lista.length) return;
-    const sub = lista.reduce((a,p)=>a+pagoSaldoAPagar(p),0);
-    h += `<div class="apagar-grupo ${k}"><div><b>${titulos[k][0]}</b>${titulos[k][1]?`<span>${titulos[k][1]}</span>`:''}</div><div class="mono"><b>${fmt(sub)}</b> · ${lista.length}</div></div>
-      <div class="card card-table"><table><thead><tr><th>Proveedor / concepto</th><th>Obra / destino</th><th>Factura / OC</th><th>Fecha de pago</th><th>Estado</th><th>Sale de</th><th class="num">Saldo</th><th></th></tr></thead>
-      <tbody class="apagar-body">${lista.map(fila).join('')}</tbody></table></div>`;
-  });
-  document.getElementById('pagos-apagar').innerHTML = h || `<div class="card" style="text-align:center;color:var(--muted);">No hay nada pendiente de pago${state.pagosTipoFilter!=='todos'||state.pagosCategoriaFilter!=='todas'?' con este filtro':''}.</div>`;
+  const th = (col, t, cls)=> `<th class="ordenable ${cls||''}" data-orden="${apagarOrden.col===col?apagarOrden.dir:''}" onclick="apagarOrdenar('${col}')" title="Ordenar por ${t.toLowerCase()}">${t}</th>`;
+  const cab = `${apagarOrden.cargado?th('cargado','Cargado'):''}${th('proveedor','Proveedor / concepto')}${th('destino','Obra / destino')}${th('factura','Factura / OC')}${th('fecha','Fecha de pago')}${th('estado','Estado')}${th('salida','Sale de')}${th('saldo','Saldo','num')}<th></th>`;
+  const barra = `<div class="apagar-barra"><span class="muted">${apagarOrden.col==='cargado'&&apagarOrden.dir==='desc'?'Lo último cargado arriba':'Tocá el título de una columna para ordenar'}${apagarOrden.col!=='cargado'||apagarOrden.dir!=='desc'?` · <span class="link-btn" onclick="apagarOrden.col='cargado';apagarOrden.dir='desc';apagarGuardarPrefs();renderPagosAPagar()">Volver a lo último cargado arriba</span>`:''}</span><label class="apagar-chk"><input type="checkbox" id="apagar-ver-cargado" ${apagarOrden.cargado?'checked':''} onchange="apagarMostrarCargado(this.checked)"> Mostrar fecha de carga</label></div>`;
+  document.getElementById('pagos-apagar').innerHTML = lista.length
+    ? barra + `<div class="card card-table"><table><thead><tr>${cab}</tr></thead><tbody class="apagar-body">${lista.map(fila).join('')}</tbody></table></div>`
+    : `<div class="card" style="text-align:center;color:var(--muted);">No hay nada pendiente de pago${state.pagosTipoFilter!=='todos'||state.pagosCategoriaFilter!=='todas'?' con este filtro':''}.</div>`;
 }
 // "Pasar al viernes": le pone fecha de pago el viernes de esta semana. Si
 // ese viernes es hoy, queda pendiente para marcarlo pagado en la hoja del
@@ -6791,6 +6845,27 @@ const MEDIOS_PAGO = ['A definir', ...BANCOS.map(b=>'Transferencia '+b), 'Efectiv
 const MEDIOS_PAGO_REALES = MEDIOS_PAGO.filter(m=>m!=='A definir');
 const ECHEQ_MEDIOS = BANCOS.map(b=>'eCheq '+b);
 const esEcheq = (m)=> ECHEQ_MEDIOS.includes(m);
+const echeqTxt = (m)=> m==='eCheq BBVA' ? 'eCheq BBVA (Francés)' : m;
+// Un eCheq entregado: la factura queda cubierta, pero la plata sale del banco
+// recién el día del débito (lo aplica reconciliarPagosProgramados). Lo usan
+// Pagar, Cargar gasto, Pagar al proveedor y la hoja del viernes.
+function registrarEcheq(p, monto, entrega, debito, formaPago){
+  const aplicado = debito <= today();
+  p.pagosRealizados = (p.pagosRealizados||[]).filter(x=>x.aplicado!==false || x.echeq);
+  p.pagosRealizados.push({fecha:debito, emitido:entrega, monto:r2(monto), fondo:null, formaPago, aplicado, echeq:true});
+  p.formaPago = formaPago;
+  if(pagoSaldoAPagar(p) < MEDIO_CENTAVO) p.fechaPago = debito;
+  if(aplicado) state.caja -= r2(monto);
+}
+// Lee y valida fecha de entrega y de débito del formulario.
+function leerFechasEcheq(idEntrega){
+  const entrega = document.getElementById(idEntrega).value;
+  const debito = document.getElementById('f-debito').value;
+  if(!entrega){ alert('Cargá la fecha de entrega del eCheq.'); return null; }
+  if(!debito){ alert('Cargá la fecha de débito del eCheq.'); return null; }
+  if(debito < entrega){ alert('La fecha de débito no puede ser anterior a la de entrega.'); return null; }
+  return {entrega, debito};
+}
 const medioPagoTxt = (m)=> m==='Transferencia' ? 'Transferencia (sin banco)' : (m==='eCheq' ? 'eCheq (sin banco)' : m);
 // Opciones del selector de medio. Si el valor actual es uno viejo que ya no
 // está en la lista (ej. "Transferencia" sin banco), se agrega para que editar
@@ -7006,7 +7081,7 @@ function quitarPagoQuincena(mes, q){
    de ese día agrupados por tipo y proveedor, y el saldo que queda al final.
    Se arma siempre en el momento desde state.pagos, así que si se edita un
    pago y se le pone esa fecha, aparece solo. */
-const pvState = { fecha:null, agrupar:'junto', saldos:{}, ocs:{} };
+const pvState = { fecha:null, agrupar:'junto', saldos:{} };
 const PV_SALDOS_LS = 'aq-saldos-viernes';
 function pvSaldosGuardados(){
   const deEmpresa = (state.datosEmpresa && state.datosEmpresa.saldosViernes) || {};
@@ -7073,13 +7148,6 @@ function pagosDelViernes(fecha){
     } else if(p.fechaPago===fecha && pagoSaldoAPagar(p)>0){
       out.push({...base, idx:-1, aplicado:false, monto:pagoSaldoAPagar(p), cuenta:pvCuentaDe(p.formaPago, p.origenFondo), estado: pagoEstado(p)==='parcial'?'Parcial (saldo)':'Pendiente'});
     }
-  });
-  (state.ordenesCompra||[]).forEach(o=>{
-    const sel = pvState.ocs[o.id]; if(!sel || !sel.on) return;
-    if(!['pendiente','autorizada'].includes(o.estado)) return;
-    const prov = getProveedor(o.proveedorId);
-    const obras = (o.tipo==='obra' ? ocObraIds(o) : []).map(id=>getObra(id)?.code).filter(Boolean).join(', ');
-    out.push({tipo: o.tipo==='obra'?'obra':(o.tipo||'obra'), prov:prov?prov.nombre:'Sin proveedor', concepto:(o.items||[]).map(i=>i.producto||i.descripcion).filter(Boolean).slice(0,3).join(', ') || 'Orden de compra', obra:obras, factura:'', oc:'OC '+o.numero, monto:+o.monto||0, cuenta:sel.cuenta||PV_CUENTAS_FIJAS[0][0], estado:'OC sin comprar'});
   });
   return out;
 }
@@ -7198,7 +7266,9 @@ function pvSaleDeHtml(r){
   const p = state.pagos.find(x=>x.id===r.pagoId); if(!p) return pvCuentaCorta(r.cuenta);
   const fijo = r.aplicado && r.cuenta.startsWith('fima-');
   if(fijo) return pvCuentaCorta(r.cuenta);
-  const opciones = PV_CUENTAS_FIJAS.filter(([k])=> !r.aplicado || !k.startsWith('fima-'));
+  if(r.echeq) return pvCuentaCorta(r.cuenta) + ' · eCheq';
+  // Lo que todavía no salió se puede pagar también con un eCheq.
+  const opciones = [...PV_CUENTAS_FIJAS.filter(([k])=> !r.aplicado || !k.startsWith('fima-')), ...(!r.aplicado ? BANCOS.map(b=>['echeq-'+b.toLowerCase(), echeqTxt('eCheq '+b)]) : [])];
   const conocida = opciones.some(([k])=>k===r.cuenta);
   let h = `<select class="pv-sel" onchange="pvSetCuenta('${r.pagoId}',${r.idx},this.value)">${conocida?'':`<option value="" selected>${r.cuenta==='banco'?'Banco: elegir…':'Elegir cuenta…'}</option>`}${opciones.map(([k,l])=>`<option value="${k}" ${k===r.cuenta?'selected':''}>${l.replace('FIMA · ','FIMA ')}</option>`).join('')}</select>`;
   if(!conocida){
@@ -7209,6 +7279,7 @@ function pvSaleDeHtml(r){
   return h;
 }
 function pvSetCuenta(pagoId, idx, k){
+  if(k.startsWith('echeq-')){ const b = BANCOS.find(b=>k==='echeq-'+b.toLowerCase()); renderPagosViernes(); if(b) openModalEcheqViernes(pagoId, 'eCheq '+b); return; }
   const p = state.pagos.find(x=>x.id===pagoId); const m = pvMedioDeCuenta(k); if(!p || !m) return;
   if(idx>=0){
     const x = (p.pagosRealizados||[])[idx]; if(!x) return;
@@ -7219,6 +7290,30 @@ function pvSetCuenta(pagoId, idx, k){
   p.origenFondo = m.fondo || ((p.pagosRealizados||[]).find(r=>r.aplicado!==false && r.fondo)||{}).fondo || null;
   marcarEditado('pagos', p.id);
   renderAll();
+}
+// Pagar con eCheq desde la hoja: se entrega ese día (fecha de la hoja) y se
+// debita después (por defecto, 30 días). La factura queda cubierta.
+function openModalEcheqViernes(pagoId, formaPago){
+  const p = state.pagos.find(x=>x.id===pagoId); if(!p) return;
+  const saldo = pagoSaldoAPagar(p), entrega = pvState.fecha || today();
+  modalEl.innerHTML = `<h3>Pagar con ${echeqTxt(formaPago)}</h3><div class="modal-sub">${escHtml(p.concepto)} · saldo ${fmt(saldo)}. No saca plata hasta la fecha de débito: ese día figura en Pagos del viernes y sale de ese banco.</div>
+    <div class="form-grid">
+      <div class="field span2"><label>Monto del eCheq ($)</label><input id="f-monto" class="mono-in" type="number" step="0.01" value="${r2(saldo)}"></div>
+      <div class="field"><label>Fecha de entrega</label><input id="f-fecha" type="date" value="${entrega}" oninput="const d=document.getElementById('f-debito'); if(d && !d.dataset.tocado && this.value) d.value=addDays(this.value,30);"></div>
+      <div class="field"><label>Fecha de débito</label><input id="f-debito" type="date" value="${addDays(entrega,30)}" oninput="this.dataset.tocado='1'"></div>
+    </div>
+    <div class="modal-actions"><button class="btn btn-ghost" onclick="closeModal()">Cancelar</button><button class="btn btn-primary" onclick="submitEcheqViernes('${pagoId}','${formaPago}')">Registrar eCheq</button></div>`;
+  overlay.classList.add('open');
+}
+function submitEcheqViernes(pagoId, formaPago){
+  const p = state.pagos.find(x=>x.id===pagoId); if(!p) return;
+  const fe = leerFechasEcheq('f-fecha'); if(!fe) return;
+  let monto = +document.getElementById('f-monto').value||0;
+  if(!(monto>0)){ alert('El monto del eCheq tiene que ser mayor a cero.'); return; }
+  monto = Math.min(monto, pagoSaldo(p) - pagoEcheqPendiente(p));
+  registrarEcheq(p, monto, fe.entrega, fe.debito, formaPago);
+  marcarEditado('pagos', p.id);
+  closeModal(); renderAll(); toast(`eCheq registrado — se debita el ${fmtFecha(fe.debito)}`);
 }
 // Marca pagado lo que figura en la hoja con esa fecha: un programado que
 // todavía no maduró, o el saldo de un gasto pendiente con esa fecha.
@@ -7247,7 +7342,8 @@ function pvMarcarPagado(pagoId, idx){
 function renderPagosViernes(){
   if(!pvState.fecha){ pvState.fecha = pvViernesPorDefecto(); pvCargarSaldos(pvState.fecha); }
   else if(!Object.keys(pvState.saldos).length) pvCargarSaldos(pvState.fecha);
-  const fEl = document.getElementById('pv-fecha'); if(document.activeElement!==fEl) fEl.value = pvState.fecha;
+  document.getElementById('pv-fecha').value = pvState.fecha;
+  document.getElementById('pv-fecha-btn').textContent = '📅 ' + fechaLargaTxt(pvState.fecha);
   document.getElementById('pv-agrupar').value = pvState.agrupar;
   // Los campos de saldo se dibujan solo si cambian las cuentas, para no
   // perder lo que se está tipeando cuando la pantalla se refresca sola.
@@ -7258,19 +7354,47 @@ function renderPagosViernes(){
     box.dataset.cuentas = firma;
     box.innerHTML = cuentas.map(k=>`<div class="pv-saldo"><label>${pvCuentaLabel(k)}</label><input class="mono-in" type="number" step="0.01" placeholder="Vacío = a mano" value="${pvState.saldos[k]??''}" oninput="pvState.saldos['${k}']=this.value;pvRefrescarHoja()" onchange="pvGuardarSaldos()"></div>`).join('');
   }
-  const ocs = (state.ordenesCompra||[]).filter(o=>['pendiente','autorizada'].includes(o.estado));
-  document.getElementById('pv-ocs-card').classList.toggle('hidden', !ocs.length);
-  const opts = (sel)=> PV_CUENTAS_FIJAS.map(([k,l])=>`<option value="${k}" ${k===sel?'selected':''}>${l}</option>`).join('');
-  document.getElementById('pv-ocs').innerHTML = ocs.map(o=>{
-    const sel = pvState.ocs[o.id] || {on:false, cuenta:PV_CUENTAS_FIJAS[0][0]};
-    const prov = getProveedor(o.proveedorId);
-    const obras = (o.tipo==='obra' ? ocObraIds(o) : []).map(id=>getObra(id)?.code).filter(Boolean).join(', ');
-    return `<tr><td><input type="checkbox" ${sel.on?'checked':''} onchange="pvToggleOc('${o.id}',this.checked)"></td><td class="mono">${o.numero}</td><td>${prov?prov.nombre:'—'}</td><td>${obras||'—'}</td><td>${o.estado==='autorizada'?'Autorizada':'Pendiente de autorizar'}</td><td class="num">${fmt(o.monto)}</td><td><select onchange="pvCuentaOc('${o.id}',this.value)">${opts(sel.cuenta)}</select></td></tr>`;
-  }).join('');
   pvRefrescarHoja();
 }
-function pvToggleOc(id, on){ pvState.ocs[id] = {...(pvState.ocs[id]||{cuenta:PV_CUENTAS_FIJAS[0][0]}), on}; renderPagosViernes(); }
-function pvCuentaOc(id, cuenta){ pvState.ocs[id] = {...(pvState.ocs[id]||{on:false}), cuenta}; renderPagosViernes(); }
+// Calendario de la fecha: los días con pagos se pintan (verde = pagos hechos,
+// ámbar = pendientes, programados o débitos de eCheq) para encontrar rápido
+// los pagos de un jueves o miércoles por feriado.
+let pvCalMes = null;
+function pvDiasConPagos(){
+  const m = {}; const marca = (f,k)=>{ if(!f) return; (m[f] = m[f]||{})[k] = true; };
+  state.pagos.forEach(p=>{
+    const rs = p.pagosRealizados||[];
+    rs.forEach(x=>{ if(x.deSaldoAFavor) return; marca(x.fecha, x.aplicado===false ? 'pend' : 'hecho'); if(x.echeq && x.emitido) marca(x.emitido, 'hecho'); });
+    if(p.fechaPago && pagoSaldoAPagar(p)>0 && !rs.some(x=>x.fecha===p.fechaPago)) marca(p.fechaPago, 'pend');
+  });
+  return m;
+}
+function pvToggleCal(){
+  const c = document.getElementById('pv-cal');
+  if(!c.classList.contains('hidden')){ c.classList.add('hidden'); return; }
+  pvCalMes = (pvState.fecha||today()).slice(0,7); pvRenderCal(); c.classList.remove('hidden');
+}
+function pvCalMover(n){ pvCalMes = sumarMeses(pvCalMes, n); pvRenderCal(); }
+function pvRenderCal(){
+  const c = document.getElementById('pv-cal'); if(!c) return;
+  const marcas = pvDiasConPagos();
+  const [y, mo] = pvCalMes.split('-').map(Number);
+  const offset = (new Date(y, mo-1, 1).getDay() + 6) % 7, dias = new Date(y, mo, 0).getDate();
+  let cel = '<span></span>'.repeat(offset);
+  for(let d=1; d<=dias; d++){
+    const f = `${pvCalMes}-${String(d).padStart(2,'0')}`, mk = marcas[f]||{};
+    const cls = [mk.hecho?'hecho':'', mk.pend?'pend':'', f===pvState.fecha?'sel':'', f===today()?'hoy':''].filter(Boolean).join(' ');
+    const tit = [mk.hecho?'pagos hechos':'', mk.pend?'pendientes / programados':''].filter(Boolean).join(' y ');
+    cel += `<button type="button" class="${cls}" ${tit?`title="${tit}"`:''} onclick="pvElegirDia('${f}')">${d}</button>`;
+  }
+  c.innerHTML = `<div class="pv-cal-head"><button type="button" onclick="pvCalMover(-1)" aria-label="Mes anterior">‹</button><b>${mesLabel(pvCalMes)}</b><button type="button" onclick="pvCalMover(1)" aria-label="Mes siguiente">›</button></div>
+    <div class="pv-cal-grid pv-cal-sem"><span>L</span><span>M</span><span>M</span><span>J</span><span>V</span><span>S</span><span>D</span></div>
+    <div class="pv-cal-grid">${cel}</div>
+    <div class="pv-cal-ley"><span><i class="hecho"></i>Pagos hechos</span><span><i class="pend"></i>Pendientes / programados</span></div>
+    <div class="pv-cal-pie"><span class="link-btn" onclick="pvElegirDia(pvViernesPorDefecto())">Este viernes</span><span class="link-btn" onclick="pvElegirDia(today())">Hoy</span></div>`;
+}
+function pvElegirDia(f){ document.getElementById('pv-cal').classList.add('hidden'); pvSetFecha(f); }
+document.addEventListener('click', e=>{ const c = document.getElementById('pv-cal'); if(c && !c.classList.contains('hidden') && document.contains(e.target) && !e.target.closest('.pv-fecha-field')) c.classList.add('hidden'); });
 function pvRefrescarHoja(){
   document.getElementById('pv-hoja').innerHTML = `<div class="pv-head"><b>Pagos del ${fechaLargaTxt(pvState.fecha)}</b></div>` + pvHojaHtml(true);
 }
@@ -7403,9 +7527,9 @@ function openModalPagoProveedor(){
   modalEl.innerHTML = `<h3>Pagar a ${pr.nombre}</h3><div class="modal-sub">Se aplica a las facturas más antiguas primero. Deuda total: ${fmt(deuda)}</div>
     <div class="form-grid">
       <div class="field span2"><label>Monto a pagar ($)</label><input id="f-monto" class="mono-in" type="number" step="0.01" value="${r2(deuda)}"></div>
-      ${salidaFieldHtml(MEDIOS_PAGO_REALES[0], null, {conADefinir:false})}
-
-      <div class="field span2"><label>Fecha</label><input id="f-fecha" type="date" value="${today()}"></div>
+      ${salidaFieldHtml(MEDIOS_PAGO_REALES[0], null, {conADefinir:false, conEcheq:true})}
+      <div class="field"><label id="lbl-fecha-pago">Fecha</label><input id="f-fecha" type="date" value="${today()}" oninput="const d=document.getElementById('f-debito'); if(d && !d.dataset.tocado && this.value) d.value=addDays(this.value,30);"></div>
+      <div class="field hidden" id="wrap-debito"><label>Fecha de débito del eCheq</label><input id="f-debito" type="date" value="${addDays(today(),30)}" oninput="this.dataset.tocado='1'"></div>
     </div>
     <div class="modal-actions"><button class="btn btn-ghost" onclick="closeModal()">Cancelar</button><button class="btn btn-primary" onclick="submitPagoProveedor('${pr.id}')">Registrar</button></div>`;
   overlay.classList.add('open');
@@ -7416,7 +7540,7 @@ function openModalPagoProveedor(){
 // medio de pago y, si era FIMA, el fondo). Por dentro se sigue guardando
 // igual — medio de pago (+ fondo si es FIMA): el selector completa los
 // campos ocultos #f-forma y #f-fondo que leen los formularios.
-const salidaTxt = (m)=> m==='A definir' ? 'A definir' : esEcheq(m) ? m+' (diferido)' : (m.startsWith('Transferencia ') && BANCOS.includes(m.slice(14)) ? 'Banco '+m.slice(14) : medioPagoTxt(m));
+const salidaTxt = (m)=> m==='A definir' ? 'A definir' : esEcheq(m) ? echeqTxt(m)+' (diferido)' : (m.startsWith('Transferencia ') && BANCOS.includes(m.slice(14)) ? 'Banco '+m.slice(14) : medioPagoTxt(m));
 function salidaFieldHtml(forma, fondo, opts={}){
   const lista = [...(opts.conADefinir?['A definir']:[]), ...BANCOS.map(b=>'Transferencia '+b), 'Efectivo', ...(opts.conEcheq?ECHEQ_MEDIOS:[])];
   const val = forma==='FIMA' ? 'FIMA|'+(fondo||'') : (forma||lista[0]);
@@ -7440,6 +7564,15 @@ function onMedioPagoChange(){
     const ech = esEcheq(sel.value);
     wd.classList.toggle('hidden', !ech);
     const lf = document.getElementById('lbl-fecha-pago'); if(lf) lf.textContent = ech ? 'Fecha de entrega del eCheq' : 'Fecha de pago';
+    document.getElementById('wrap-echeq-monto')?.classList.toggle('hidden', !ech);
+    const sf = document.getElementById('f-sinfecha');
+    if(sf){ // Cargar gasto: un eCheq siempre tiene fecha de entrega
+      document.getElementById('wrap-sinfecha').classList.toggle('hidden', ech);
+      if(ech){ sf.checked = false; toggleFechaPago(); const fp = document.getElementById('f-fechapago'); if(!fp.value) fp.value = today(); }
+    }
+    const fEnt = document.getElementById('f-fechapago') || document.getElementById('f-fecha');
+    const fDeb = document.getElementById('f-debito');
+    if(ech && fDeb && !fDeb.dataset.tocado && fEnt && fEnt.value) fDeb.value = addDays(fEnt.value, 30);
     const nota = document.getElementById('nota-pago'); if(nota) nota.textContent = ech
       ? 'El eCheq no saca plata hoy: la factura queda cubierta y el banco lo debita en la fecha de débito (ahí se descuenta). Se ve en "eCheq a cubrir" de Pagos del viernes.'
       : 'Si la fecha es futura (ej: un cheque diferido), queda "Programado": no se descuenta la plata todavía, recién se aplica sola cuando llegue esa fecha.';
@@ -7455,6 +7588,22 @@ function submitPagoProveedor(provId){
   if(monto<=0){ closeModal(); return; }
   const facturas = state.pagos.filter(p=>p.proveedorId===provId && pagoEstado(p)!=='pagado').sort((a,b)=>(a.fechaPago||'9999').localeCompare(b.fechaPago||'9999'));
   let restante = monto;
+  if(esEcheq(formaPago)){
+    // Un eCheq: cubre las facturas más antiguas, pero no saca plata hasta el débito.
+    const fe = leerFechasEcheq('f-fecha'); if(!fe) return;
+    facturas.forEach(p=>{
+      if(restante<MEDIO_CENTAVO) return;
+      const aplicar = Math.min(pagoSaldoAPagar(p), restante);
+      if(aplicar<MEDIO_CENTAVO) return;
+      registrarEcheq(p, aplicar, fe.entrega, fe.debito, formaPago);
+      marcarEditado('pagos', p.id);
+      restante -= aplicar;
+    });
+    closeModal(); renderAll();
+    if(restante>=MEDIO_CENTAVO) alert(`El eCheq cubre ${fmt(monto-restante)} de facturas pendientes. Los ${fmt(restante)} restantes no se aplicaron porque no hay más deuda con este proveedor.`);
+    else toast(`eCheq registrado — se debita el ${fmtFecha(fe.debito)}`);
+    return;
+  }
   facturas.forEach(p=>{
     if(restante<MEDIO_CENTAVO) return;
     const saldo = pagoSaldo(p);
@@ -7633,6 +7782,7 @@ function openModalCompra(preselectObraId, editId, preselectTipo){
   const tipoActual = editing ? editing.tipo : (preselectObraId ? 'obra' : (preselectTipo || 'fijo'));
   const medioActual = editing ? editing.formaPago : 'A definir';
   // Los datos menos usados van plegados; se abren solos si el gasto ya tiene alguno.
+  const echeqYa = !!editing && esEcheq(editing.formaPago) && (editing.pagosRealizados||[]).some(x=>x.echeq);
   const masAbierto = !!editing && ((+editing.cantidad||1)!==1 || +editing.percepcionIva>0 || +editing.percepcionIibb>0 || +editing.percepcionGanancias>0 || !!editing.numeroOC);
   modalEl.innerHTML = `
     <h3>${editing?'Editar gasto':'Cargar gasto / factura'}</h3><div class="modal-sub">${editing?'':'Lo que se debe (de una obra, fijo o variable). Se paga cuando llega la fecha, o desde Pagos → A pagar.'}</div>
@@ -7668,8 +7818,10 @@ function openModalCompra(preselectObraId, editId, preselectTipo){
     <div class="section-title" id="wrap-pago-titulo" style="margin:14px 0 6px;"><h2 style="font-size:13px;">¿Cuándo y de dónde se paga?</h2></div>
     <div class="form-grid">
       <div class="field checkbox" id="wrap-sinfecha"><input type="checkbox" id="f-sinfecha" ${(!editing||!editing.fechaPago)?'checked':''} onchange="toggleFechaPago()"><label>Sin fecha de pago todavía</label></div>
-      <div class="field ${(!editing||!editing.fechaPago)?'hidden':''}" id="wrap-fecha"><label>Fecha de pago</label><input id="f-fechapago" type="date" value="${editing&&editing.fechaPago?editing.fechaPago:''}" oninput="cfPeriodoDesdeFecha()"></div>
-      ${salidaFieldHtml(medioActual||'A definir', editing?editing.origenFondo:null, {conADefinir:true})}
+      <div class="field ${(!editing||!editing.fechaPago)?'hidden':''}" id="wrap-fecha"><label id="lbl-fecha-pago">Fecha de pago</label><input id="f-fechapago" type="date" value="${editing&&editing.fechaPago?(echeqYa?((editing.pagosRealizados||[]).filter(x=>x.echeq).map(x=>x.emitido).pop()||editing.fechaPago):editing.fechaPago):''}" oninput="cfPeriodoDesdeFecha();const d=document.getElementById('f-debito'); if(d && !d.dataset.tocado && this.value) d.value=addDays(this.value,30);"></div>
+      ${salidaFieldHtml(medioActual||'A definir', editing?editing.origenFondo:null, {conADefinir:true, conEcheq:true})}
+      <div class="field hidden" id="wrap-debito"><label>Fecha de débito del eCheq</label><input id="f-debito" type="date" value="${echeqYa?((editing.pagosRealizados||[]).filter(x=>x.echeq).map(x=>x.fecha).pop()||''):''}" oninput="this.dataset.tocado='1'" ${echeqYa?'data-tocado="1"':''}></div>
+      <div class="field hidden" id="wrap-echeq-monto"><label>Monto del eCheq ($)</label><input id="f-echeq-monto" class="mono-in" type="number" step="0.01" placeholder="Todo el gasto" ${echeqYa?`value="${r2(pagoEcheqPendiente(editing))}" disabled`:''}>${echeqYa?'<div class="cf-sub">Este gasto ya tiene eCheq entregados: para otro eCheq usá "Pagar".</div>':''}</div>
     </div>
     <div class="modal-preview" style="background:var(--teal-soft);border-radius:10px;padding:12px 14px;margin-top:12px;font-size:13px;color:var(--teal-deep);font-family:'Montserrat',sans-serif;" id="compra-preview">Monto: $ 0</div>
     <div class="modal-actions"><button class="btn btn-ghost" onclick="closeModal()">Cancelar</button><button class="btn btn-primary" onclick="submitCompra('${editId||''}')">${editing?'Guardar cambios':'Cargar gasto'}</button></div>`;
@@ -7781,6 +7933,16 @@ function submitCompra(editId){
   const percepcionIibb = Math.max(0, +document.getElementById('f-percep-iibb').value||0);
   const percepcionGanancias = Math.max(0, +(document.getElementById('f-percep-gan')||{}).value||0);
   const monto = cantidad*unitario*(ivaAplica?1.21:1) + percepcionIva + percepcionIibb + percepcionGanancias;
+  // eCheq: fechas de entrega y débito, y el monto (por defecto todo el gasto).
+  const echeq = esEcheq(document.getElementById('f-forma').value);
+  let fe = null, montoEcheq = 0;
+  if(echeq){
+    fe = leerFechasEcheq('f-fechapago'); if(!fe) return;
+    const me = document.getElementById('f-echeq-monto');
+    montoEcheq = (me && !me.disabled && me.value!=='') ? +me.value : monto;
+    if(!(montoEcheq>0)){ alert('El monto del eCheq tiene que ser mayor a cero.'); return; }
+    if(montoEcheq > monto + MEDIO_CENTAVO){ alert(`El eCheq no puede ser mayor que el gasto (${fmt(monto)}).`); return; }
+  }
   // Controles de la factura (antes de crear un proveedor nuevo).
   const numFactTxt = document.getElementById('f-factura').value.trim();
   const provSel = document.getElementById('f-proveedor').value;
@@ -7850,20 +8012,24 @@ function submitCompra(editId){
     // descontar plata de golpe como efecto secundario de un guardado
     // que no tenía nada que ver con eso.
     const fechaCambio = fechaPago!==p.fechaPago || formaPago!==p.formaPago;
-    const compromisoDesactualizado = (p.pagosRealizados||[]).some(x=>x.aplicado===false && x.monto!==monto);
-    Object.assign(p, {tipo, obraId, categoria, concepto, cantidad, unitario, ivaAplica, percepcionIva, percepcionIibb, percepcionGanancias, monto, proveedorId, numeroFactura, numeroOC, fechaFactura, formaPago, fechaPago});
+    const compromisoDesactualizado = (p.pagosRealizados||[]).some(x=>x.aplicado===false && !x.echeq && x.monto!==monto);
+    // Si ya tiene un eCheq entregado con ese mismo banco, se deja como está.
+    const echeqYaHecho = echeq && formaPago===p.formaPago && pagoEcheqPendiente(p)>0;
+    Object.assign(p, {tipo, obraId, categoria, concepto, cantidad, unitario, ivaAplica, percepcionIva, percepcionIibb, percepcionGanancias, monto, proveedorId, numeroFactura, numeroOC, fechaFactura, formaPago, fechaPago: echeq ? (echeqYaHecho ? p.fechaPago : null) : fechaPago});
     if(cfVinculo) Object.assign(p, cfVinculo);
     else if(tipo!=='fijo' && p.costoFijoId && !cfEsFijoAutomatico(p)){ delete p.costoFijoId; delete p.periodo; }
     if(fondo) p.origenFondo = fondo;
     marcarEditado('pagos', editId);
-    if(!yaHayPagoReal && (fechaCambio || compromisoDesactualizado)) aplicarCompromisoDePago(p, fechaPago, formaPago, fondo);
+    if(echeq){ if(!echeqYaHecho && !yaHayPagoReal) registrarEcheq(p, montoEcheq, fe.entrega, fe.debito, formaPago); }
+    else if(!yaHayPagoReal && (fechaCambio || compromisoDesactualizado)) aplicarCompromisoDePago(p, fechaPago, formaPago, fondo);
     if(obraAnteriorId){ const oAnterior=getObra(obraAnteriorId); if(oAnterior) recomputeObraReal(oAnterior); }
     if(tipo==='obra' && obraId && obraId!==obraAnteriorId){ const o=getObra(obraId); if(o) recomputeObraReal(o); }
   } else {
-    const p = {id:newId('p'), tipo, obraId, categoria, concepto, cantidad, unitario, ivaAplica, percepcionIva, percepcionIibb, percepcionGanancias, monto, proveedorId, numeroFactura, numeroOC, fechaFactura, formaPago, fechaPago, origenFondo:fondo, pagosRealizados:[], ...(cfVinculo||{})};
+    const p = {id:newId('p'), tipo, obraId, categoria, concepto, cantidad, unitario, ivaAplica, percepcionIva, percepcionIibb, percepcionGanancias, monto, proveedorId, numeroFactura, numeroOC, fechaFactura, formaPago, fechaPago: echeq ? null : fechaPago, origenFondo:fondo, pagosRealizados:[], ...(cfVinculo||{})};
     state.pagos.push(p);
     pagoIdFactura = p.id;
-    aplicarCompromisoDePago(p, fechaPago, formaPago, fondo);
+    if(echeq) registrarEcheq(p, montoEcheq, fe.entrega, fe.debito, formaPago);
+    else aplicarCompromisoDePago(p, fechaPago, formaPago, fondo);
     if(tipo==='obra'){ const o=getObra(obraId); if(o) recomputeObraReal(o); }
   }
   closeModal(); renderAll(); toast(editId ? 'Gasto actualizado' : (tipo==='obra' && getObra(obraId) ? `Gasto registrado en ${getObra(obraId).code}` : 'Gasto registrado'));
@@ -7882,7 +8048,7 @@ function openModalFinalizarPago(pagoId){
       <div class="field span2"><label>Monto a pagar ($)</label><input id="f-monto" class="mono-in" type="number" step="0.01" value="${r2(saldo)}"></div>
       ${salidaFieldHtml(medioActual, p.origenFondo, {conADefinir:false, conEcheq:true, saldoAFavor:saldoAFavorProveedor(p.proveedorId)})}
       <div class="field"><label id="lbl-fecha-pago">Fecha de pago</label><input id="f-fecha" type="date" value="${fechaIni}" oninput="const d=document.getElementById('f-debito'); if(d && this.value) d.value=addDays(this.value,30);"></div>
-      <div class="field hidden" id="wrap-debito"><label>Fecha de débito del eCheq</label><input id="f-debito" type="date" value="${addDays(fechaIni<today()?today():fechaIni,30)}"></div>
+      <div class="field hidden" id="wrap-debito"><label>Fecha de débito del eCheq</label><input id="f-debito" type="date" value="${addDays(fechaIni<today()?today():fechaIni,30)}" oninput="this.dataset.tocado='1'"></div>
     </div>
     <div class="modal-sub" id="nota-pago" style="margin-top:6px;">Si la fecha es futura (ej: un cheque diferido), queda "Programado": no se descuenta la plata todavía, recién se aplica sola cuando llegue esa fecha.</div>
     <div class="modal-actions"><button class="btn btn-ghost" onclick="closeModal()">Cancelar</button><button class="btn btn-primary" onclick="submitFinalizarPago('${pagoId}')">Pagar</button></div>`;
@@ -7909,15 +8075,9 @@ function submitFinalizarPago(pagoId){
     return;
   }
   if(esEcheq(formaPago)){
-    const debito = document.getElementById('f-debito').value;
-    if(!debito){ alert('Cargá la fecha de débito del eCheq.'); return; }
-    if(debito < fecha){ alert('La fecha de débito no puede ser anterior a la de entrega.'); return; }
-    const aplicado = debito <= today();
-    p.pagosRealizados = (p.pagosRealizados||[]).filter(x=>x.aplicado!==false || x.echeq);
-    p.pagosRealizados.push({fecha:debito, emitido:fecha, monto, fondo:null, formaPago, aplicado, echeq:true});
-    p.formaPago = formaPago;
-    if(pagoSaldoAPagar(p) < MEDIO_CENTAVO) p.fechaPago = debito;
-    if(aplicado) state.caja -= monto;
+    const fe = leerFechasEcheq('f-fecha'); if(!fe) return;
+    const debito = fe.debito;
+    registrarEcheq(p, monto, fe.entrega, debito, formaPago);
     marcarEditado('pagos', pagoId);
     closeModal(); renderAll(); toast(`eCheq registrado — se debita el ${fmtFecha(debito)}`);
     return;

@@ -2295,3 +2295,44 @@ principio de `backend-AppsScript.gs`).
     crédito, importes que no cierran, formato AFIP, escaneo y foto, "Subir
     factura" (completa / no coincide), guardado, otra pestaña y 390px. Las
     demás suites siguen pasando.
+- **Cambio (30/12): eCheq al cargar el gasto, orden de A pagar y calendario
+  en Pagos del viernes.** Pedido del dueño:
+  - **eCheq en "Sale de"** de Cargar gasto, Pagar al proveedor y la hoja del
+    viernes (antes solo estaba en "Pagar", así que no se usaba y nunca
+    aparecía el débito en la hoja): "eCheq Galicia" y "eCheq BBVA
+    (Francés)" (`echeqTxt`). Piden fecha de entrega, fecha de débito (30
+    días por defecto) y monto (por defecto todo el gasto / el saldo). Todo
+    pasa por `registrarEcheq` (lo usa también "Pagar"): la factura queda
+    cubierta y la plata sale del banco el día del débito
+    (`reconciliarPagosProgramados`), que es cuando figura en Pagos del
+    viernes; el día de la entrega figura en "eCheq entregados". En Cargar
+    gasto un eCheq oculta "Sin fecha de pago" (la fecha pasa a ser la de
+    entrega); editar un gasto que ya tiene su eCheq no lo duplica. En
+    Pagar al proveedor cubre las facturas más viejas primero. En la hoja,
+    elegir un eCheq en "Sale de" abre un formulario con la fecha de la hoja
+    como entrega (`openModalEcheqViernes`). Sin backend (viaja en
+    `pagosRealizadosJSON`).
+  - **A pagar en una sola tabla** (antes, grupos Vencidos / Este viernes /
+    Próximos / Sin fecha): por defecto lo último cargado arriba; flechitas
+    ▲▼ en el título de cada columna (`apagarOrdenar`); los grupos pasan a
+    ser una etiqueta "Vencido" / "Este viernes" en la fecha de pago. La
+    fecha de carga sale del id del gasto (`fechaCargaPago`; si no se puede
+    leer, la posición en la lista) y la columna **"Cargado" está oculta por
+    defecto** (tilde "Mostrar fecha de carga"). Orden y tilde se recuerdan
+    en cada dispositivo (`localStorage`, `aq-apagar-orden`).
+  - **Pagos del viernes:** se sacó la sección "Órdenes de compra sin
+    comprar (opcional)". La fecha se elige con un calendario propio
+    (`pvRenderCal`) que pinta los días con pagos: verde = pagos hechos,
+    ámbar = pendientes / programados / débitos de eCheq
+    (`pvDiasConPagos`), con mes anterior / siguiente y accesos "Este
+    viernes" / "Hoy" — para encontrar pagos hechos un jueves o miércoles por
+    feriado.
+  - Sin backend ni cambios al guardado.
+  - Probado (`tests/sincronizacion/echeq-apagar-tests.js`, 39 pruebas):
+    eCheq desde Cargar gasto (total y parcial, edición sin duplicar), desde
+    la hoja y desde Pagar al proveedor, sin mover caja hasta el débito,
+    entrega y débito en la hoja, calendario (colores, navegación, elegir
+    día), orden de A pagar (por defecto, por saldo ▲▼, cualquier columna,
+    recordado al recargar), columna Cargado oculta/visible, guardado, otra
+    pestaña y 390px. `tesorero` y `viernes` ajustadas; las demás suites
+    siguen pasando.

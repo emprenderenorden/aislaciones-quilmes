@@ -45,8 +45,11 @@ const esperarGuardado=async p=>{ await p.waitForTimeout(1200); await p.waitForFu
     ok(tabs.join('|')==='A pagar|Pagos del viernes|Historial|Costos fijos|Proveedores', 'pestañas: '+tabs.join(' · '));
     ok(await A.evaluate(()=>state.pagosFilter)==='apagar' && await A.isVisible('#pagos-apagar'), 'Pagos abre en "A pagar"');
     let txt=await A.textContent('#pagos-apagar');
-    const grupos=await A.evaluate(()=>[...document.querySelectorAll('#pagos-apagar .apagar-grupo')].map(g=>g.querySelector('b').textContent.split(' (')[0]+': '+[...g.nextElementSibling.querySelectorAll('tbody tr')].map(r=>r.querySelector('.sub').textContent).join(',')).join(' | '));
-    ok(grupos==='Vencidos sin pagar: Vencido | Este viernes: EsteViernes | Próximos viernes: Proximo | Sin fecha de pago: Gasto X,SinFecha', 'agrupa en vencidos, este viernes, próximos y sin fecha ('+grupos+')');
+    const orden=await A.evaluate(()=>[...document.querySelectorAll('#pagos-apagar tbody tr')].map(r=>r.querySelector('.sub').textContent));
+    const esperado=await A.evaluate(()=>state.pagos.filter(p=>pagoSaldoAPagar(p)>0).map(p=>p.concepto).reverse());
+    ok(await A.$$eval('#pagos-apagar table',t=>t.length)===1 && JSON.stringify(orden)===JSON.stringify(esperado), 'una sola tabla, lo último cargado arriba ('+orden.join(', ')+')');
+    const tags=await A.evaluate(()=>Object.fromEntries([...document.querySelectorAll('#pagos-apagar tbody tr')].map(r=>[r.querySelector('.sub').textContent, (r.querySelector('.apagar-tag')||{}).textContent||''])));
+    ok(tags.Vencido==='Vencido' && tags.EsteViernes==='Este viernes' && !tags.Proximo && !tags.SinFecha, 'etiquetas "Vencido" y "Este viernes" en la fecha de pago');
     ok(!/YaPagado/.test(txt), 'lo ya pagado no figura en A pagar');
     ok(/Banco Galicia/.test(txt), 'muestra de qué cuenta sale');
     // Filtros por tipo y categoría
@@ -66,7 +69,7 @@ const esperarGuardado=async p=>{ await p.waitForTimeout(1200); await p.waitForFu
     ok(p.fechaPago===viernes, '"Pasar al viernes" le pone la fecha del viernes ('+viernes+')');
     ok(viernes>hoy ? (p.pagosRealizados.length===1&&p.pagosRealizados[0].aplicado===false) : p.pagosRealizados.length===0, 'queda programado (o pendiente si el viernes es hoy), sin descontar plata');
     txt=await A.textContent('#pagos-apagar');
-    ok(txt.indexOf('SinFecha')<txt.indexOf('Próximos viernes')||txt.indexOf('Próximos viernes')<0||txt.indexOf('Este viernes')<txt.indexOf('SinFecha'), 'pasa al grupo de este viernes');
+    ok(await A.evaluate(()=>/Este viernes/.test([...document.querySelectorAll('#pagos-apagar tbody tr')].find(r=>/SinFecha/.test(r.textContent)).textContent)), 'queda marcado "Este viernes"');
     // Pagar con el selector único
     await A.click('#pagos-apagar tr:has-text("Vencido") >> text=Pagar');
     ok((await A.textContent('#modal-content h3'))==='Pagar', 'el modal se llama "Pagar"');
