@@ -92,7 +92,14 @@ El dueño confirmó (30/12) que hizo el redeploy de:
       el presupuesto para el cliente y en el remito). Ver "etapa 2 de la
       reunión con el dueño" en el registro de abajo.
 
-**Pendiente de redeploy:** nada por ahora.
+**Pendiente de redeploy** (cambios ya en `backend-AppsScript.gs`, falta
+pegarlo y crear una nueva versión):
+
+- [ ] `pagos`: columna `facturaUrl` (link a la factura subida a Drive) y
+      acciones nuevas en `doPost`: `savePdf` (guarda en Drive el PDF del
+      presupuesto para el cliente o del remito) y `uploadFile` con `carpeta`
+      (subcarpeta por obra, `carpetaDe_`). Ver "etapa 3 de la reunión con el
+      dueño" en el registro de abajo.
 
 Al volver a desplegar, recordar
 cambiar `SECRET` por la clave real (el repo tiene el placeholder) y hacer
@@ -2150,3 +2157,58 @@ principio de `backend-AppsScript.gs`).
     cliente, remito (número siguiente, sin precios, PO), datos de la empresa y
     390px. Las demás suites siguen pasando (`etapa1` ajustada: la ganancia
     neta ahora es después de Ganancias).
+- **Nuevo (30/12): etapa 3 de la reunión con el dueño — facturas en los
+  gastos, presupuesto y remito en el Drive de la obra, y eCheq a 30 días.**
+  - **Factura adjunta en cada gasto:** campo "Factura (PDF o foto)" en
+    Cargar gasto / Editar, y "Subir factura" en los gastos que no tienen
+    (`openModalSubirFactura`). Se sube después de guardar el gasto
+    (`subirFacturaGasto`); si falla, el gasto queda cargado y avisa. Va a
+    Drive, a la carpeta de la obra (código) o a "Facturas de gastos" si no es
+    de obra, y queda el link en `p.facturaUrl` ("📎 Factura" en A pagar, en
+    el historial y en los gastos de la obra). En A pagar, los gastos sin
+    factura dicen "Sin factura · subir", para acostumbrarse a pedirla.
+  - **Carpeta por obra en Drive:** `uploadFile` recibe `carpeta` y el backend
+    usa (o crea) una subcarpeta con ese nombre dentro de la de documentos
+    (`carpetaDe_`). Los documentos que se suben desde la obra van a su
+    carpeta.
+  - **Presupuesto para el cliente y remito en Drive:** botón "☁ Guardar en
+    Drive" en la pantalla del presupuesto y en el remito. La app arma el HTML
+    (`presupuestoClienteDoc`, `remitoDoc`, ahora con tablas en vez de flex
+    para que Google lo convierta bien) y el backend lo convierte a PDF
+    (acción `savePdf`) en la carpeta de la obra; se suma a Documentos de la
+    obra (tipo "Presupuesto" o "Remito"). Si el presupuesto es de una obra
+    todavía no guardada, avisa que primero se guarde. El PDF de Drive lo
+    arma Google: puede verse algo más simple que el que se descarga desde el
+    navegador (la marca de agua BORRADOR, además, sale como leyenda arriba).
+  - **eCheq a 30 días:** en "Pagar", "Sale de" suma "eCheq Galicia" y "eCheq
+    BBVA" con fecha de entrega y **fecha de débito** (por defecto, 30 días
+    después). Se guarda como pago programado a la fecha de débito con
+    `echeq:true` y `emitido` (fecha de entrega): no saca plata hasta ese día
+    (lo aplica `reconciliarPagosProgramados`, como cualquier programado), pero
+    la factura queda cubierta — `pagoSaldoAPagar` = saldo − eCheq sin
+    debitar — así que sale de A pagar y el estado dice "eCheq — se debita
+    dd/mm". Se puede pagar una factura con varios eCheq o eCheq + otra cuenta
+    (cargar fecha o medio después no los borra: `aplicarCompromisoDePago` y
+    `submitFinalizarPago` los conservan). "Cancelar programado" / revertir
+    los anula.
+  - **Pagos del viernes:** "eCheq entregados hoy" (no salen del banco ese
+    día, no suman a los pagos del día) y "eCheq a cubrir" (los que el banco
+    debita en los próximos 30 días) con el saldo de cada banco al final del
+    día, lo a cubrir y lo que queda (en rojo si no alcanza). El día del
+    débito el eCheq figura en los pagos del día como "Débito de eCheq (hoy)"
+    y sale de ese banco. También en el PDF.
+  - **Requiere redeploy** (checklist arriba) para subir archivos a la carpeta
+    de la obra, guardar el link de la factura y guardar PDFs en Drive. Hasta
+    entonces: el backend actual ignora la carpeta (sube a la carpeta general)
+    y no conoce `savePdf` (avisa que no se pudo), y el link de la factura se
+    pierde al recargar. Los eCheq no necesitan redeploy (viajan en
+    `pagosRealizadosJSON`).
+  - Probado (`tests/sincronizacion/etapa3-tests.js`, 32 pruebas, con un Drive
+    simulado en `gas-server.js` — `/drive` lista carpetas y archivos):
+    factura al cargar y después, carpeta de la obra y "Facturas de gastos",
+    link guardado y conservado ante una pestaña con la versión vieja; eCheq
+    sin mover caja, factura cubierta, fuera de A pagar, eCheq + transferencia,
+    hoja del viernes (entregados, a cubrir, saldo por banco, débito ese día,
+    PDF), débito al llegar la fecha, guardado, otra pestaña y revertir;
+    presupuesto y remito en la carpeta de la obra (sin duplicar carpeta) y en
+    Documentos; obra sin guardar; 390px. Las demás suites siguen pasando.

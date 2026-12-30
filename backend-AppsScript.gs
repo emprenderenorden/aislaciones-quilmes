@@ -33,6 +33,15 @@ const SECRET = 'CAMBIAR-ESTA-CLAVE-POR-UNA-PROPIA';
 
 // ID de la carpeta de Drive donde se suben los archivos sueltos de las obras.
 const CARPETA_DOCUMENTOS_ID = '1ufrXSSoEzAitD_t3Z4Qa7tScXEdpBtux';
+// Subcarpeta (dentro de la de documentos) con el nombre dado — el código de
+// la obra, o "Facturas de gastos" —; si no existe, se crea. Sin nombre, la raíz.
+function carpetaDe_(nombre) {
+  const raiz = DriveApp.getFolderById(CARPETA_DOCUMENTOS_ID);
+  const limpio = String(nombre || '').replace(/[\\/]/g, '-').trim();
+  if (!limpio) return raiz;
+  const it = raiz.getFoldersByName(limpio);
+  return it.hasNext() ? it.next() : raiz.createFolder(limpio);
+}
 
 const SHEET_NAMES = {
   config: 'Config',
@@ -60,7 +69,9 @@ const SCHEMAS = {
     'sinCobrosPendientes', 'jornalesConfigJSON', 'comisionOverrideJSON', 'impuestosRealJSON'],
   pagos: ['id', 'tipo', 'obraId', 'categoria', 'concepto', 'cantidad', 'unitario',
     'ivaAplica', 'monto', 'proveedorId', 'numeroFactura', 'fechaFactura', 'formaPago',
-    'fechaPago', 'numeroOC', 'origenFondo', 'pagosRealizadosJSON', 'vinculoJSON', 'percepcionesJSON'],
+    'fechaPago', 'numeroOC', 'origenFondo', 'pagosRealizadosJSON', 'vinculoJSON', 'percepcionesJSON',
+    // Link a la factura subida a Drive.
+    'facturaUrl'],
   ordenesCompra: ['id', 'numero', 'fecha', 'solicitante', 'tipo', 'obraId', 'categoria',
     'itemsJSON', 'monto', 'ivaAplica', 'proveedorId', 'estado', 'comentarioDueno', 'pagoId',
     'cotizacionUsd', 'notaMaterial', 'notaGeneral', 'moneda', 'obraIdsJSON', 'pagoIdsJSON', 'firmaTesoreria'],
@@ -281,6 +292,7 @@ function readState_() {
     if (pc.percepcionIva) p.percepcionIva = Number(pc.percepcionIva) || 0;
     if (pc.percepcionIibb) p.percepcionIibb = Number(pc.percepcionIibb) || 0;
     if (pc.percepcionGanancias) p.percepcionGanancias = Number(pc.percepcionGanancias) || 0;
+    if (pagosRows[i].facturaUrl) p.facturaUrl = String(pagosRows[i].facturaUrl);
   });
 
   const ordenesCompra = sheetToRows_(ss.getSheetByName(SHEET_NAMES.ordenesCompra), SCHEMAS.ordenesCompra).map(r => ({
@@ -368,7 +380,8 @@ function writeState_(state) {
   sheetToRows_(obrasSh, SCHEMAS.obras).forEach(r => { impuestosPrevios[r.id] = r.impuestosRealJSON || ''; });
   const pagosSh = ss.getSheetByName(SHEET_NAMES.pagos);
   const percepPrevias = {};
-  sheetToRows_(pagosSh, SCHEMAS.pagos).forEach(r => { percepPrevias[r.id] = r.percepcionesJSON || ''; });
+  const facturaPrevia = {};
+  sheetToRows_(pagosSh, SCHEMAS.pagos).forEach(r => { percepPrevias[r.id] = r.percepcionesJSON || ''; facturaPrevia[r.id] = r.facturaUrl || ''; });
 
   writeRows_(obrasSh, SCHEMAS.obras, state.obras || [], o => [
     o.id, o.code, o.cliente, o.encargado, o.fechaInicio, o.estado,
@@ -390,6 +403,8 @@ function writeState_(state) {
     (p.percepcionIva !== undefined || p.percepcionIibb !== undefined || p.percepcionGanancias !== undefined)
       ? JSON.stringify({ percepcionIva: Number(p.percepcionIva) || 0, percepcionIibb: Number(p.percepcionIibb) || 0, percepcionGanancias: Number(p.percepcionGanancias) || 0 })
       : (percepPrevias[p.id] || ''),
+    // Una pestaña con la versión vieja de la app no manda facturaUrl: se conserva.
+    p.facturaUrl !== undefined ? (p.facturaUrl || '') : (facturaPrevia[p.id] || ''),
   ]);
 
   writeRows_(ss.getSheetByName(SHEET_NAMES.ordenesCompra), SCHEMAS.ordenesCompra, state.ordenesCompra || [], o => [
@@ -499,8 +514,18 @@ function doPost(e) {
     return jsonOut_({ error: 'lock_timeout' });
   }
   try {
+    if (body.action === 'savePdf') {
+      // Documento armado por la app (presupuesto para el cliente, remito):
+      // se convierte a PDF y se guarda en la carpeta de la obra.
+      const folder = carpetaDe_(body.carpeta);
+      const pdf = Utilities.newBlob(body.html || '', 'text/html', 'documento.html').getAs('application/pdf');
+      pdf.setName(body.fileName || 'documento.pdf');
+      const file = folder.createFile(pdf);
+      file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+      return jsonOut_({ ok: true, url: file.getUrl(), fileId: file.getId() });
+    }
     if (body.action === 'uploadFile') {
-      const folder = DriveApp.getFolderById(CARPETA_DOCUMENTOS_ID);
+      const folder = carpetaDe_(body.carpeta);
       const bytes = Utilities.base64Decode(body.fileBase64);
       const blob = Utilities.newBlob(bytes, body.mimeType || 'application/octet-stream', body.fileName || 'archivo');
       const file = folder.createFile(blob);

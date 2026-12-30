@@ -145,6 +145,7 @@
   .subtotal-row td{font-weight:700;background:#FAFBFB;}
   .pc-cta{display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap;margin-top:14px;} .pc-cta .sub{font-size:12.5px;color:var(--muted);margin-top:3px;max-width:620px;}
   .pc-tabla input,.pc-tabla select{width:100%;} .pc-tabla td{vertical-align:top;} .pc-tabla textarea{width:100%;min-height:38px;resize:vertical;font:inherit;}
+  .sin-factura{font-size:11.5px;color:var(--warn);} .pv-echeq-saldos{margin-top:8px;}
   .pc-aviso{background:#FFF6E5;border:1px solid #F0C36D;border-radius:8px;padding:8px 12px;font-size:12.5px;margin:8px 0;}
   textarea.pc-obs{width:100%;min-height:220px;font:inherit;font-size:13px;}
   .summary-line.desc-line{color:var(--bad);} .desc-nota{font-size:12px;font-weight:400;color:var(--muted);}
@@ -1884,14 +1885,14 @@ function iniciarControlDeVersion(){
   setInterval(chequearVersionNueva, 5*60*1000);
   document.addEventListener('visibilitychange', ()=>{ if(document.visibilityState==='visible') chequearVersionNueva(); });
 }
-function subirArchivoDrive(file){
+function subirArchivoDrive(file, carpeta){
   if(!isBackendConfigured()) return Promise.reject(new Error('El backend todavía no está configurado.'));
   return new Promise((resolve,reject)=>{
     const reader = new FileReader();
     reader.onload = async ()=>{
       const base64 = reader.result.split(',')[1];
       try{
-        const res = await fetch(STATE_API_URL, {method:'POST', body:JSON.stringify({secret:API_SECRET, action:'uploadFile', fileName:file.name, mimeType:file.type, fileBase64:base64})});
+        const res = await fetch(STATE_API_URL, {method:'POST', body:JSON.stringify({secret:API_SECRET, action:'uploadFile', carpeta:carpeta||'', fileName:file.name, mimeType:file.type, fileBase64:base64})});
         const data = await res.json();
         if(data.error) reject(new Error(data.error)); else resolve(data.url);
       } catch(err){ reject(err); }
@@ -1899,6 +1900,39 @@ function subirArchivoDrive(file){
     reader.onerror = ()=>reject(new Error('No se pudo leer el archivo'));
     reader.readAsDataURL(file);
   });
+}
+// Guarda un documento (HTML) como PDF en la carpeta de la obra en Drive.
+async function guardarPdfEnDrive(carpeta, fileName, html){
+  if(!isBackendConfigured()) throw new Error('El backend todavía no está configurado.');
+  const res = await fetch(STATE_API_URL, {method:'POST', body:JSON.stringify({secret:API_SECRET, action:'savePdf', carpeta:carpeta||'', fileName, html})});
+  const data = await res.json();
+  if(data.error) throw new Error(data.error);
+  return data.url;
+}
+const carpetaDePago = (p)=> (p.obraId && getObra(p.obraId)) ? getObra(p.obraId).code : 'Facturas de gastos';
+async function subirFacturaGasto(pagoId, file){
+  const p = state.pagos.find(x=>x.id===pagoId); if(!p) return;
+  toast('Subiendo la factura…');
+  try{
+    const url = await subirArchivoDrive(file, carpetaDePago(p));
+    const q = state.pagos.find(x=>x.id===pagoId); if(!q) return;
+    q.facturaUrl = url;
+    marcarEditado('pagos', pagoId);
+    renderAll(); toast('Factura subida');
+  } catch(e){ alert('No se pudo subir la factura: '+e.message+'. El gasto quedó cargado; podés subirla después desde "Subir factura".'); }
+}
+// Link a la factura subida, o "Subir factura" si no tiene.
+function facturaArchivoHtml(p, enCelda, conSeparador){
+  if(p.facturaUrl) return `${enCelda?'<br>':(conSeparador?' · ':'')}<a class="link-btn" href="${escAttr(p.facturaUrl)}" target="_blank" rel="noopener">📎 Factura</a>`;
+  if(!isBackendConfigured()) return '';
+  return `${enCelda?'<br>':(conSeparador?' · ':'')}<span class="link-btn${enCelda?' sin-factura':''}" onclick="openModalSubirFactura('${p.id}')">${enCelda?'Sin factura · subir':'Subir factura'}</span>`;
+}
+function openModalSubirFactura(pagoId){
+  const p = state.pagos.find(x=>x.id===pagoId); if(!p) return;
+  modalEl.innerHTML = `<h3>Subir factura</h3><div class="modal-sub">${escHtml(p.concepto)} · ${fmt(p.monto)}. Queda en Drive${p.obraId?` (carpeta de la obra ${escHtml(carpetaDePago(p))})`:''} y se abre desde el gasto.</div>
+    <div class="form-grid"><div class="field span2"><label>Archivo (PDF o foto)</label><input id="f-fact-file" type="file" accept="application/pdf,image/*"></div></div>
+    <div class="modal-actions"><button class="btn btn-ghost" onclick="closeModal()">Cancelar</button><button class="btn btn-primary" onclick="const f=document.getElementById('f-fact-file').files[0]; if(!f){alert('Elegí el archivo.');return;} closeModal(); subirFacturaGasto('${pagoId}', f);">Subir</button></div>`;
+  overlay.classList.add('open');
 }
 
 // Planilla de tareas del equipo (Google Sheets, fuera del sistema): el
@@ -1926,6 +1960,12 @@ function saldoAFavorProveedor(provId){
   return s < MEDIO_CENTAVO ? 0 : r2(s);
 }
 const pagoSaldo = (p)=>{ const s = p.monto - pagoMontoPagado(p); return s < MEDIO_CENTAVO ? 0 : s; };
+// eCheq: se entrega un día y el banco lo debita después (por defecto a 30
+// días). Hasta el débito no sale plata (queda como pago programado con la
+// fecha de débito, marca echeq + emitido), pero la factura ya está cubierta:
+// no figura más en "A pagar".
+const pagoEcheqPendiente = (p)=> (p.pagosRealizados||[]).filter(x=>x.echeq && x.aplicado===false).reduce((a,x)=>a+(+x.monto||0),0);
+const pagoSaldoAPagar = (p)=>{ const s = pagoSaldo(p) - pagoEcheqPendiente(p); return s < MEDIO_CENTAVO ? 0 : s; };
 const pagoEstado = (p)=>{
   const pagado = pagoMontoPagado(p);
   if(pagado >= p.monto - MEDIO_CENTAVO && p.monto>0) return 'pagado';
@@ -1933,7 +1973,11 @@ const pagoEstado = (p)=>{
   if((p.pagosRealizados||[]).some(x=>x.aplicado===false)) return 'programado';
   return p.fechaPago ? 'pendiente' : 'sin_fecha';
 };
-function pagoEstadoInfo(est){
+function pagoEstadoInfo(est, p){
+  if(est==='programado' && p){
+    const ech = (p.pagosRealizados||[]).filter(x=>x.echeq && x.aplicado===false).sort((a,b)=>a.fecha.localeCompare(b.fecha));
+    if(ech.length) return {dot:'info', txt:`eCheq — se debita ${fmtFecha(ech[0].fecha).slice(0,5)}`};
+  }
   if(est==='pagado') return {dot:'good', txt:'Pagado'};
   if(est==='parcial') return {dot:'warn', txt:'Parcial'};
   if(est==='programado') return {dot:'info', txt:'Programado'};
@@ -1952,16 +1996,19 @@ function pagoEstadoInfo(est){
 // que ya se pagaron de verdad) para no terminar descontando la plata dos
 // veces si se edita la fecha o se paga antes de lo programado.
 function aplicarCompromisoDePago(p, fechaPago, formaPago, fondo){
-  p.pagosRealizados = (p.pagosRealizados||[]).filter(x=>x.aplicado!==false);
+  // Los eCheq ya entregados no se tocan: la factura ya está cubierta por ellos.
+  p.pagosRealizados = (p.pagosRealizados||[]).filter(x=>x.aplicado!==false || x.echeq);
   if(!fechaPago) return;
+  const monto = r2(p.monto - pagoEcheqPendiente(p));
+  if(monto < MEDIO_CENTAVO) return;
   const aplicado = fechaPago<=today();
-  p.pagosRealizados.push({fecha:fechaPago, monto:p.monto, fondo, formaPago, aplicado});
+  p.pagosRealizados.push({fecha:fechaPago, monto, fondo, formaPago, aplicado});
   if(aplicado){
     if(fondo){
-      state.movimientosFima.push({id:newId('fm'), fecha:fechaPago, fondo, obraId:p.obraId, concepto:p.concepto, tipo:'out', monto:p.monto});
+      state.movimientosFima.push({id:newId('fm'), fecha:fechaPago, fondo, obraId:p.obraId, concepto:p.concepto, tipo:'out', monto});
       recomputeFondos();
     } else {
-      state.caja -= p.monto;
+      state.caja -= monto;
     }
   }
 }
@@ -2728,7 +2775,7 @@ function quitarImpuestoObra(obraId, clave){
 function obraPagosRows(obraId){
   const catFiltro = state.obraGastosCategoriaFilter;
   const pagoRows = state.pagos.filter(p=>p.obraId===obraId && (catFiltro==='todas' || p.categoria===catFiltro)).map(p=>{
-    const {dot:estadoDot, txt:estadoTxt} = pagoEstadoInfo(pagoEstado(p));
+    const {dot:estadoDot, txt:estadoTxt} = pagoEstadoInfo(pagoEstado(p), p);
     const action = accionesPagoHtml(p);
     const prov = getProveedor(p.proveedorId);
     const provTxt = prov ? `${prov.nombre}${p.numeroFactura?' · '+p.numeroFactura:''}` : '—';
@@ -2742,7 +2789,7 @@ function obraPagosRows(obraId){
   if(!rows.length) return `<tr class="empty-row"><td colspan="9">${catFiltro==='todas' ? 'Todavía no hay compras registradas en esta obra' : 'No hay gastos en esa categoría'}</td></tr>`;
   return rows.join('');
 }
-const tipoDocLabel = {facturaEmitida:'Factura emitida', facturaRecibida:'Factura recibida', ordenCompra:'Orden de compra', remito:'Remito', otro:'Otro'};
+const tipoDocLabel = {presupuesto:'Presupuesto', facturaEmitida:'Factura emitida', facturaRecibida:'Factura recibida', ordenCompra:'Orden de compra', remito:'Remito', otro:'Otro'};
 function obraDocumentosRows(obraId){
   const docs = getObra(obraId).documentos || [];
   if(!docs.length) return `<tr class="empty-row"><td colspan="5">Todavía no hay documentos cargados</td></tr>`;
@@ -2773,7 +2820,7 @@ async function submitDocumentoObra(obraId){
   if(file){
     const btn = document.getElementById('btn-doc-submit');
     btn.textContent = 'Subiendo…'; btn.disabled = true;
-    try{ url = await subirArchivoDrive(file); }
+    try{ url = await subirArchivoDrive(file, getObra(obraId)?.code); }
     catch(e){ alert('No se pudo subir el archivo: '+e.message); btn.textContent='Agregar'; btn.disabled=false; return; }
   }
   const o = getObra(obraId);
@@ -4907,7 +4954,7 @@ function renderPresupuestoCliente(){
   document.getElementById('pc-body').innerHTML = `
     <div class="topbar"><div><h1>Presupuesto para el cliente</h1>
       <div class="muted" style="margin-top:4px;">Obra ${escHtml(t.code||'(sin código)')} · ${escHtml(t.cliente||'')} · ${pcEsBorrador(t.estado)?'<b>Borrador</b> (sale con la marca BORRADOR hasta que se acepte el presupuesto)':'Aprobado'}</div></div>
-      <div class="topbar-actions"><button class="btn btn-ghost" onclick="${volver}">← Volver</button><button class="btn btn-dark" onclick="imprimirPresupuestoCliente()">⬇ Descargar PDF</button>${pcState.modo==='obra'?`<button class="btn btn-primary" onclick="pcGuardar()">Guardar</button>`:''}</div></div>
+      <div class="topbar-actions"><button class="btn btn-ghost" onclick="${volver}">← Volver</button><button class="btn btn-dark" onclick="imprimirPresupuestoCliente()">⬇ Descargar PDF</button>${isBackendConfigured()?`<button class="btn btn-ghost" id="pc-btn-drive" onclick="pcGuardarEnDrive()">☁ Guardar en Drive</button>`:''}${pcState.modo==='obra'?`<button class="btn btn-primary" onclick="pcGuardar()">Guardar</button>`:''}</div></div>
     ${pcState.modo==='build'?`<div class="pc-aviso">Se guarda junto con el presupuesto (botón "Guardar presupuesto" del armador).</div>`:''}
     <div class="section-title"><h2>Datos del presupuesto y del cliente</h2></div>
     <div class="card"><div class="form-grid">
@@ -4930,7 +4977,7 @@ function renderPresupuestoCliente(){
     <div class="card" id="pc-totales" style="margin-top:12px;"></div>
     <div class="section-title"><h2>Observaciones y condiciones</h2><span class="hint">Texto libre que sale al pie (apertura, aclaraciones, condiciones generales…)</span></div>
     <div class="card"><textarea id="pc-observaciones" class="cell-input pc-obs" oninput="pcSet('observaciones',this.value)">${escHtml(d.observaciones)}</textarea></div>
-    <div class="modal-actions"><button class="btn btn-ghost" onclick="${volver}">← Volver</button><button class="btn btn-dark" onclick="imprimirPresupuestoCliente()">⬇ Descargar PDF</button>${pcState.modo==='obra'?`<button class="btn btn-primary" onclick="pcGuardar()">Guardar</button>`:''}</div>`;
+    <div class="modal-actions"><button class="btn btn-ghost" onclick="${volver}">← Volver</button><button class="btn btn-dark" onclick="imprimirPresupuestoCliente()">⬇ Descargar PDF</button>${isBackendConfigured()?`<button class="btn btn-ghost" id="pc-btn-drive" onclick="pcGuardarEnDrive()">☁ Guardar en Drive</button>`:''}${pcState.modo==='obra'?`<button class="btn btn-primary" onclick="pcGuardar()">Guardar</button>`:''}</div>`;
   pcActualizarTotales();
 }
 function pcGuardar(){
@@ -4942,69 +4989,95 @@ function pcGuardar(){
 }
 const DOC_CLIENTE_CSS = `
   body{font-family:Arial,Helvetica,sans-serif;color:#111;font-size:11.5px;margin:26px 30px;}
-  .dc-head{display:flex;justify-content:space-between;gap:24px;}
+  table{border-collapse:collapse;}
+  .dc-head{width:100%;} .dc-head td{vertical-align:top;}
   .dc-emp img{max-height:70px;max-width:240px;display:block;margin-bottom:12px;}
   .dc-emp .nom{font-weight:700;font-size:15px;margin:6px 0 10px;}
-  .dc-emp .ri{float:right;margin-left:18px;}
-  .dc-tipo{min-width:250px;}
   .dc-tipo h1{font-size:18px;letter-spacing:.5px;margin:6px 0 12px;}
-  .dc-tipo table td{padding:1px 10px 1px 0;font-size:11.5px;} .dc-tipo table td:first-child{font-weight:700;}
+  .dc-tipo table td{padding:1px 10px 1px 0;font-size:11.5px;} .dc-tipo table td.k{font-weight:700;}
   .dc-sep{border-top:1.5px solid #222;margin:12px 0 8px;}
-  .dc-cli{display:grid;grid-template-columns:auto 1fr auto auto;gap:6px 14px;align-items:start;}
-  .dc-cli b{white-space:nowrap;}
-  .dc-items{width:100%;border-collapse:collapse;margin-top:10px;}
+  .dc-cli{width:100%;} .dc-cli td{padding:3px 8px 3px 0;vertical-align:top;} .dc-cli td.k{font-weight:700;white-space:nowrap;width:1%;}
+  .dc-items{width:100%;margin-top:10px;}
   .dc-items th{background:#EAF4FB;border-top:1px solid #9CC9E6;border-bottom:1px solid #9CC9E6;padding:5px 6px;text-align:left;font-size:11px;}
   .dc-items td{padding:6px;border-bottom:1px solid #ddd;vertical-align:top;}
   .dc-items .n{text-align:right;white-space:nowrap;} .dc-items .c{text-align:center;}
-  .dc-tot{display:flex;justify-content:space-between;background:#EAF4FB;border:1px solid #9CC9E6;border-radius:4px;padding:6px 10px;margin-top:14px;font-size:11.5px;}
+  .dc-tot{width:100%;background:#EAF4FB;border:1px solid #9CC9E6;margin-top:14px;} .dc-tot td{padding:6px 10px;font-size:11.5px;}
   .dc-obs{margin-top:18px;white-space:pre-wrap;line-height:1.45;font-size:11.5px;}
   .dc-marca{position:fixed;top:40%;left:0;right:0;text-align:center;font-size:110px;font-weight:800;color:rgba(200,30,30,.13);transform:rotate(-28deg);pointer-events:none;z-index:9;}
-  .dc-firma{display:flex;justify-content:flex-end;gap:60px;margin-top:70px;} .dc-firma div{border-top:1px solid #222;width:200px;text-align:center;padding-top:4px;}
-  .dc-x{border:1.5px solid #222;font-size:30px;font-weight:700;width:46px;height:46px;display:flex;align-items:center;justify-content:center;margin:0 auto;}
+  .dc-marca-txt{color:#C81E1E;font-weight:800;letter-spacing:2px;}
+  .dc-firma{width:100%;margin-top:70px;} .dc-firma td{text-align:center;padding-top:4px;} .dc-firma td.l{border-top:1px solid #222;width:200px;}
+  .dc-x{border:1.5px solid #222;font-size:30px;font-weight:700;width:46px;height:46px;text-align:center;vertical-align:middle;}
   .dc-nv{font-size:9.5px;text-align:center;margin-top:3px;}
   @page{margin:12mm;}
 `;
 function docClienteHeader(tipo, filas, centro){
   const e = state.datosEmpresa;
   const dir = [e.direccion, e.localidad].filter(Boolean).join(', ');
-  return `<div class="dc-head">
-    <div class="dc-emp" style="flex:1;">
+  return `<table class="dc-head"><tr>
+    <td class="dc-emp">
       ${e.logoDataUrl?`<img src="${e.logoDataUrl}" alt="Logo">`:''}
       <div class="nom">${escHtml(e.nombre||'')}</div>
-      ${e.condicionImpositiva?`<div class="ri">${escHtml(e.condicionImpositiva)}</div>`:''}
       ${dir?`<div>${escHtml(dir)}</div>`:''}
-    </div>
-    ${centro?`<div style="padding-top:6px;">${centro}</div>`:''}
-    <div class="dc-tipo"><h1>${tipo}</h1><table>${filas.filter(f=>f && f[1]).map(f=>`<tr><td>${f[0]}</td><td>${escHtml(f[1])}</td></tr>`).join('')}</table></div>
-  </div>`;
+    </td>
+    <td style="padding-top:62px;white-space:nowrap;">${e.condicionImpositiva?escHtml(e.condicionImpositiva):''}</td>
+    ${centro?`<td style="width:110px;padding-top:6px;">${centro}</td>`:''}
+    <td class="dc-tipo" style="width:250px;"><h1>${tipo}</h1><table>${filas.filter(f=>f && f[1]).map(f=>`<tr><td class="k">${f[0]}</td><td>${escHtml(f[1])}</td></tr>`).join('')}</table></td>
+  </tr></table>`;
 }
 function docClienteDatos(cli){
-  return `<div class="dc-sep"></div><div class="dc-cli">
-    <b>Sr. (es):</b><div>${escHtml(cli.razon||'')}</div><b>CUIT:</b><div>${escHtml(cli.cuit||'')}</div>
-    <b>Domicilio:</b><div>${escHtml(cli.domicilio||'')}</div><b>Cond. IVA:</b><div>${escHtml(cli.condIva||'')}</div>
-  </div><div class="dc-sep"></div>`;
+  return `<div class="dc-sep"></div><table class="dc-cli">
+    <tr><td class="k">Sr. (es):</td><td>${escHtml(cli.razon||'')}</td><td class="k">CUIT:</td><td style="width:150px;">${escHtml(cli.cuit||'')}</td></tr>
+    <tr><td class="k">Domicilio:</td><td>${escHtml(cli.domicilio||'')}</td><td class="k">Cond. IVA:</td><td>${escHtml(cli.condIva||'')}</td></tr>
+  </table><div class="dc-sep"></div>`;
 }
-function imprimirPresupuestoCliente(){
+const docClienteHtmlCompleto = (titulo, body)=> `<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"><title>${escHtml(titulo)}</title><style>${DOC_CLIENTE_CSS}</style></head><body>${body}</body></html>`;
+function presupuestoClienteDoc(){
   const d = pcState.datos, t = pcTotales(), e = state.datosEmpresa;
   const r = pcLineas(d, t);
-  if(!r.lineas.length){ alert('Agregá al menos un ítem con cantidad.'); return; }
+  if(!r.lineas.length){ alert('Agregá al menos un ítem con cantidad.'); return null; }
   const conDto = r.descPct>0;
   const borrador = pcEsBorrador(t.estado);
   const filas = r.lineas.map(l=>`<tr><td></td><td>${escHtml(l.articulo)}</td><td>${escHtml(l.descripcion).replace(/\n/g,'<br>')}</td>
     <td class="n">${numDoc(l.cantidad)}</td><td class="n">${numDoc(l.precio)}</td>${conDto?`<td class="n">${numDoc(r.descPct)}</td>`:''}<td class="n">${numDoc(l.importe)}</td></tr>`).join('');
   const body = `${borrador?'<div class="dc-marca">BORRADOR</div>':''}
     ${docClienteHeader('PRESUPUESTO', [['Número:', d.numero], ['Fecha:', fmtFecha(d.fecha)], ['CUIT:', e.cuit], ['Ing. Brutos:', e.ingBrutos], ['Inicio Act.:', e.inicioActividades]])}
+    ${borrador?'<div class="dc-marca-txt">BORRADOR — no es un presupuesto aprobado</div>':''}
     ${docClienteDatos(d.cliente)}
-    <div class="dc-cli" style="grid-template-columns:auto 1fr auto auto;"><b>Moneda:</b><div>${escHtml(d.moneda||'')}</div><b>Fecha Vto.:</b><div>${fmtFecha(d.fechaVto)}</div></div>
+    <table class="dc-cli"><tr><td class="k">Moneda:</td><td>${escHtml(d.moneda||'')}</td><td class="k">Fecha Vto.:</td><td style="width:150px;">${fmtFecha(d.fechaVto)}</td></tr></table>
     <table class="dc-items"><thead><tr><th style="width:5%;">Cód.</th><th style="width:17%;">Artículo</th><th class="c">Observaciones</th><th class="n">Cantidad</th><th class="n">Precio</th>${conDto?'<th class="n">% Dto.</th>':''}<th class="n">Importe</th></tr></thead><tbody>${filas}</tbody></table>
-    <div class="dc-tot"><span><b>Bruto:</b> ${numDoc(r.bruto)}</span><span><b>Impuestos:</b> ${numDoc(r.impuestos)}</span><span><b>Total:</b> ${numDoc(r.total)}</span></div>
+    <table class="dc-tot"><tr><td><b>Bruto:</b> ${numDoc(r.bruto)}</td><td style="text-align:center;"><b>Impuestos:</b> ${numDoc(r.impuestos)}</td><td style="text-align:right;"><b>Total:</b> ${numDoc(r.total)}</td></tr></table>
     ${String(d.observaciones||'').trim()?`<div class="dc-obs">Observaciones:\n${escHtml(d.observaciones)}</div>`:''}`;
-  abrirVentanaDocCliente(`Presupuesto ${d.numero||''}${borrador?' (borrador)':''}`, body);
+  return { titulo:`Presupuesto ${d.numero||''}${borrador?' (borrador)':''}`, body, borrador };
+}
+function imprimirPresupuestoCliente(){
+  const doc = presupuestoClienteDoc(); if(!doc) return;
+  abrirVentanaDocCliente(doc.titulo, doc.body);
+}
+// Guarda el PDF en la carpeta de la obra en Drive y lo suma a sus documentos.
+async function pcGuardarEnDrive(){
+  const o = pcObra();
+  if(!o){ alert('Primero guardá el presupuesto (botón "Guardar presupuesto" del armador); después lo podés guardar en Drive desde la obra.'); return; }
+  const doc = presupuestoClienteDoc(); if(!doc) return;
+  if(pcState.modo==='obra') pcGuardar();
+  await docAGuardarEnDrive(o.id, doc.titulo, docClienteHtmlCompleto(doc.titulo, doc.body), 'presupuesto', 'pc-btn-drive');
+}
+async function docAGuardarEnDrive(obraId, titulo, html, tipo, btnId){
+  const o = getObra(obraId); if(!o) return;
+  const btn = btnId && document.getElementById(btnId);
+  if(btn){ btn.disabled = true; btn.dataset.txt = btn.textContent; btn.textContent = 'Guardando en Drive…'; }
+  try{
+    const url = await guardarPdfEnDrive(o.code, titulo.replace(/[\\/:*?"<>|]/g,'-')+'.pdf', html);
+    const ob = getObra(obraId);
+    ob.documentos = ob.documentos || [];
+    ob.documentos.push({id:newId('doc'), nombre:titulo, tipo, fecha:today(), url});
+    renderAll(); toast('Guardado en Drive, en la carpeta de la obra '+ob.code);
+  } catch(e){ alert('No se pudo guardar en Drive: '+e.message); }
+  finally{ if(btn){ btn.disabled = false; btn.textContent = btn.dataset.txt; } }
 }
 function abrirVentanaDocCliente(titulo, body){
   const win = window.open('', '_blank');
   if(!win){ alert('El navegador bloqueó la ventana emergente. Habilitá los pop-ups para descargar el PDF.'); return; }
-  win.document.write(`<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"><title>${escHtml(titulo)}</title><style>${DOC_CLIENTE_CSS}</style></head><body>${body}<script>window.onload=function(){ window.print(); };<\/script></body></html>`);
+  win.document.write(docClienteHtmlCompleto(titulo, body).replace('</body>', '<script>window.onload=function(){ window.print(); };<\/script></body>'));
   win.document.close();
 }
 // ---- Remito de finalización ----
@@ -5041,7 +5114,7 @@ function openModalRemito(obraId){
     <div class="section-title" style="margin-top:6px;"><h2 style="font-size:14px;">Ítems (sin precios)</h2></div>
     <div id="rm-items"></div>
     <button class="btn btn-ghost btn-sm" onclick="remitoAgregarItem()">+ Agregar renglón</button>
-    <div class="modal-actions"><button class="btn btn-ghost" onclick="closeModal()">Cancelar</button><button class="btn btn-dark" onclick="submitRemito('${o.id}', true)">Guardar y descargar PDF</button><button class="btn btn-primary" onclick="submitRemito('${o.id}', false)">Guardar</button></div>`;
+    <div class="modal-actions"><button class="btn btn-ghost" onclick="closeModal()">Cancelar</button>${isBackendConfigured()?`<button class="btn btn-ghost" onclick="submitRemito('${o.id}', 'drive')">Guardar en Drive</button>`:''}<button class="btn btn-dark" onclick="submitRemito('${o.id}', true)">Guardar y descargar PDF</button><button class="btn btn-primary" onclick="submitRemito('${o.id}', false)">Guardar</button></div>`;
   overlay.classList.add('open');
   renderRemitoItems();
 }
@@ -5057,7 +5130,7 @@ function renderRemitoItems(){
 function remitoSetItem(id, campo, v){ const it = remitoItemsTmp.find(i=>i.id===id); if(it) it[campo] = campo==='cantidad' ? (+v||0) : v; }
 function remitoAgregarItem(){ remitoItemsTmp.push({id:newId('ri'), articulo:'Aislaciones Térmicas', descripcion:'', cantidad:1}); renderRemitoItems(); }
 function remitoQuitarItem(id){ remitoItemsTmp = remitoItemsTmp.filter(i=>i.id!==id); renderRemitoItems(); }
-function submitRemito(obraId, imprimir){
+function submitRemito(obraId, accion){
   const o = getObra(obraId); if(!o) return;
   const v = id=>document.getElementById(id).value.trim();
   const remito = { numero:v('rm-numero'), fecha:document.getElementById('rm-fecha').value||today(), po:v('rm-po'),
@@ -5069,21 +5142,25 @@ function submitRemito(obraId, imprimir){
   marcarEditadoObra(o.id,'presupuestoDetalle');
   closeModal(); renderAll();
   toast('Remito guardado');
-  if(imprimir) imprimirRemito(o.id);
+  if(accion===true || accion==='pdf') imprimirRemito(o.id);
+  if(accion==='drive'){ const doc = remitoDoc(o.id); docAGuardarEnDrive(o.id, doc.titulo, docClienteHtmlCompleto(doc.titulo, doc.body), 'remito'); }
 }
 function imprimirRemito(obraId){
-  const o = getObra(obraId); const r = o && o.presupuestoDetalle && o.presupuestoDetalle.remito; if(!r) return;
+  const doc = remitoDoc(obraId); if(doc) abrirVentanaDocCliente(doc.titulo, doc.body);
+}
+function remitoDoc(obraId){
+  const o = getObra(obraId); const r = o && o.presupuestoDetalle && o.presupuestoDetalle.remito; if(!r) return null;
   const e = state.datosEmpresa;
   const obs = [r.observaciones, r.po?`PURCHASE ORDER: ${r.po}`:''].filter(s=>String(s||'').trim()).join('\n');
   const filas = r.items.map(i=>`<tr><td></td><td>${escHtml(i.articulo)}</td><td>${escHtml(i.descripcion).replace(/\n/g,'<br>')}</td><td class="n">${numDoc(i.cantidad)}</td></tr>`).join('');
   const body = `${docClienteHeader('REMITO', [['Número:', r.numero], ['Fecha:', fmtFecha(r.fecha)], ['CUIT:', e.cuit], ['Ing. Brutos:', e.ingBrutos], ['Inicio Act.:', e.inicioActividades]],
-      `<div class="dc-x">X</div><div class="dc-nv">Documento no válido<br>como factura</div>`)}
+      `<table style="margin:0 auto;"><tr><td class="dc-x">X</td></tr></table><div class="dc-nv">Documento no válido<br>como factura</div>`)}
     ${docClienteDatos(r.cliente||{})}
     <table class="dc-items"><thead><tr><th style="width:6%;">Cód.</th><th style="width:22%;">Artículo</th><th class="c">Observaciones</th><th class="n" style="width:12%;">Cantidad</th></tr></thead><tbody>${filas}</tbody></table>
     ${obs?`<div class="dc-obs">Observaciones:\n${escHtml(obs)}</div>`:''}
     <div style="margin-top:50px;font-weight:700;">Recibí conforme</div>
-    <div class="dc-firma"><div>Firma</div><div>Aclaración</div></div>`;
-  abrirVentanaDocCliente(`Remito ${r.numero}`, body);
+    <table class="dc-firma"><tr><td></td><td class="l">Firma</td><td style="width:60px;"></td><td class="l">Aclaración</td></tr></table>`;
+  return { titulo:`Remito ${r.numero}`, body };
 }
 // CSS compartido por todos los documentos imprimibles (OC, Pagos,
 // Cobranzas) — una ventana nueva con este layout y window.print(), para que
@@ -5753,7 +5830,7 @@ function pagosFiltrados(){
     const [tipo, cat] = state.pagosCategoriaFilter.split('|');
     rows = rows.filter(p=>p.tipo===tipo && (cat==='*' || p.categoria===cat));
   }
-  if(state.pagosFilter==='apagar') rows = rows.filter(p=>pagoSaldo(p)>=MEDIO_CENTAVO);
+  if(state.pagosFilter==='apagar') rows = rows.filter(p=>pagoSaldoAPagar(p)>=MEDIO_CENTAVO);
   return [...rows].sort((a,b)=>(b.fechaPago||'').localeCompare(a.fechaPago||''));
 }
 // Grupos de "A pagar", según la fecha de pago y el viernes de esta semana
@@ -5772,24 +5849,24 @@ function renderPagosAPagar(){
   const grupos = {vencido:[], viernes:[], proximos:[], sinfecha:[]};
   rows.forEach(p=>grupos[grupoAPagar(p, viernes)].push(p));
   const titulos = {vencido:['Vencidos sin pagar','Tenían fecha de pago y todavía no se pagaron'], viernes:[`Este viernes (${fmtFecha(viernes)})`, 'Los que se pagan en la próxima hoja de pagos'], proximos:['Próximos viernes',''], sinfecha:['Sin fecha de pago','Todavía no se decidió cuándo se pagan']};
-  const total = rows.reduce((a,p)=>a+pagoSaldo(p),0);
+  const total = rows.reduce((a,p)=>a+pagoSaldoAPagar(p),0);
   document.getElementById('pagos-filtros-resumen').textContent = `${rows.length} gasto${rows.length===1?'':'s'} a pagar · ${fmt(total)}`;
   const fila = (p)=>{
-    const est = pagoEstado(p), {dot, txt} = pagoEstadoInfo(est);
+    const est = pagoEstado(p), {dot, txt} = pagoEstadoInfo(est, p);
     const prov = getProveedor(p.proveedorId);
     const destino = p.obraId ? `<span class="link-btn" onclick="goToObra('${p.obraId}')"><span class="obra-code">${getObra(p.obraId)?.code||''}</span></span>` : destinoPagoTxt(p);
-    const doc = [p.numeroFactura, p.numeroOC].filter(Boolean).join(' · ') || '—';
+    const doc = ([p.numeroFactura, p.numeroOC].filter(Boolean).join(' · ') || '—') + facturaArchivoHtml(p, true);
     const g = grupoAPagar(p, viernes);
     let acc = `<span class="link-btn" onclick="openModalFinalizarPago('${p.id}')">Pagar</span>`;
     if(g==='sinfecha' || g==='vencido' || (g==='proximos' && est!=='programado')) acc += ` · <span class="link-btn" onclick="programarParaViernes('${p.id}')" title="Ponerle fecha de pago el viernes ${fmtFecha(viernes)}">Pasar al viernes ${fmtFecha(viernes).slice(0,5)}</span>`;
     if(!ocLigadaAPago(p.id) && !p.origenFondo) acc += ` · <span class="link-btn" onclick="openModalCompra(null,'${p.id}')">Editar</span>`;
-    return `<tr><td><b>${prov?prov.nombre:'Sin proveedor'}</b><div class="sub" style="font-size:12px;color:var(--muted);">${p.concepto}</div></td><td>${destino}</td><td>${doc}</td><td class="mono">${p.fechaPago?fmtFecha(p.fechaPago):'—'}</td><td><span class="estado-dot ${dot}"></span>${txt}</td><td>${salidaDePago(p)}</td><td class="num">${fmt(pagoSaldo(p))}</td><td>${acc}</td></tr>`;
+    return `<tr><td><b>${prov?prov.nombre:'Sin proveedor'}</b><div class="sub" style="font-size:12px;color:var(--muted);">${p.concepto}</div></td><td>${destino}</td><td>${doc}</td><td class="mono">${p.fechaPago?fmtFecha(p.fechaPago):'—'}</td><td><span class="estado-dot ${dot}"></span>${txt}</td><td>${salidaDePago(p)}</td><td class="num">${fmt(pagoSaldoAPagar(p))}</td><td>${acc}</td></tr>`;
   };
   const orden = (a,b)=>(a.fechaPago||'').localeCompare(b.fechaPago||'') || (getProveedor(a.proveedorId)?.nombre||'').localeCompare(getProveedor(b.proveedorId)?.nombre||'');
   let h = '';
   ['vencido','viernes','proximos','sinfecha'].forEach(k=>{
     const lista = grupos[k].sort(orden); if(!lista.length) return;
-    const sub = lista.reduce((a,p)=>a+pagoSaldo(p),0);
+    const sub = lista.reduce((a,p)=>a+pagoSaldoAPagar(p),0);
     h += `<div class="apagar-grupo ${k}"><div><b>${titulos[k][0]}</b>${titulos[k][1]?`<span>${titulos[k][1]}</span>`:''}</div><div class="mono"><b>${fmt(sub)}</b> · ${lista.length}</div></div>
       <div class="card card-table"><table><thead><tr><th>Proveedor / concepto</th><th>Obra / destino</th><th>Factura / OC</th><th>Fecha de pago</th><th>Estado</th><th>Sale de</th><th class="num">Saldo</th><th></th></tr></thead>
       <tbody class="apagar-body">${lista.map(fila).join('')}</tbody></table></div>`;
@@ -6096,7 +6173,7 @@ function renderPagos(){
   const rows = pagosFiltrados();
   document.getElementById('pagos-filtros-resumen').textContent = `${rows.length} gasto${rows.length===1?'':'s'}`;
   document.getElementById('pagos-body').innerHTML = rows.length ? rows.map(p=>{
-    const {dot:estadoDot, txt:estadoTxt} = pagoEstadoInfo(pagoEstado(p));
+    const {dot:estadoDot, txt:estadoTxt} = pagoEstadoInfo(pagoEstado(p), p);
     const action = accionesPagoHtml(p);
     const destino = p.obraId ? `<span class="link-btn" onclick="goToObra('${p.obraId}')"><span class="obra-code">${getObra(p.obraId)?.code||''}</span></span>` : destinoPagoTxt(p);
     const prov = getProveedor(p.proveedorId);
@@ -6113,6 +6190,7 @@ function accionesPagoHtml(p){
   let action = (!ocLigadaAPago(p.id) && !p.origenFondo) ? `<span class="link-btn" onclick="openModalCompra(null,'${p.id}')">Editar</span>` : '';
   if(!action && p.origenFondo && !ocLigadaAPago(p.id) && !p.costoFijoId && !esAdelanto(p)) action = `<span class="link-btn" onclick="openModalCambiarTipoPago('${p.id}')">Cambiar tipo</span>`;
   if(est!=='pagado') action += `${action?' · ':''}<span class="link-btn" onclick="openModalFinalizarPago('${p.id}')">Pagar</span>`;
+  action += facturaArchivoHtml(p, false, !!action);
   if(est==='pagado'||est==='parcial'||est==='programado') action += `${action?' · ':''}<span class="link-btn danger" onclick="revertirPago('${p.id}')">${est==='programado'?'Cancelar programado':'Revertir a pendiente'}</span>`;
   action += `${action?' · ':''}<span class="link-btn danger" onclick="eliminarGasto('${p.id}')">Eliminar</span>`;
   return action;
@@ -6388,6 +6466,8 @@ function moverMesesCostosFijos(n){ state.cfDesde = sumarMeses(state.cfDesde || t
 const BANCOS = ['Galicia','BBVA'];
 const MEDIOS_PAGO = ['A definir', ...BANCOS.map(b=>'Transferencia '+b), 'Efectivo', 'FIMA'];
 const MEDIOS_PAGO_REALES = MEDIOS_PAGO.filter(m=>m!=='A definir');
+const ECHEQ_MEDIOS = BANCOS.map(b=>'eCheq '+b);
+const esEcheq = (m)=> ECHEQ_MEDIOS.includes(m);
 const medioPagoTxt = (m)=> m==='Transferencia' ? 'Transferencia (sin banco)' : (m==='eCheq' ? 'eCheq (sin banco)' : m);
 // Opciones del selector de medio. Si el valor actual es uno viejo que ya no
 // está en la lista (ej. "Transferencia" sin banco), se agrega para que editar
@@ -6446,7 +6526,7 @@ function openModalCeldaCostoFijo(clave, mes){
   const c = clave.startsWith('c|') ? getCostoFijo(clave.slice(2)) : null;
   const titulo = c ? c.nombre : (clave==='adelantos' ? 'Adelantos de sueldo' : (sueltas[clave]?.nombre||'Gasto fijo'));
   const lista = ps.length ? `<div class="card card-table" style="margin-bottom:14px;"><table><thead><tr><th>Concepto</th><th class="num">Monto</th><th>Fecha de pago</th><th>Estado</th><th></th></tr></thead><tbody>
-    ${ps.map(p=>{ const {dot, txt} = pagoEstadoInfo(pagoEstado(p)); return `<tr><td>${p.concepto}<div class="cf-sub">${p.formaPago||''}${p.origenFondo?' — FIMA '+fondoLabel[p.origenFondo]:''}</div></td><td class="num">${fmt(p.monto)}</td><td class="mono">${fmtFecha(p.fechaPago)}</td><td><span class="estado-dot ${dot}"></span>${txt}</td><td>${accionesPagoHtml(p)}</td></tr>`; }).join('')}
+    ${ps.map(p=>{ const {dot, txt} = pagoEstadoInfo(pagoEstado(p), p); return `<tr><td>${p.concepto}<div class="cf-sub">${p.formaPago||''}${p.origenFondo?' — FIMA '+fondoLabel[p.origenFondo]:''}</div></td><td class="num">${fmt(p.monto)}</td><td class="mono">${fmtFecha(p.fechaPago)}</td><td><span class="estado-dot ${dot}"></span>${txt}</td><td>${accionesPagoHtml(p)}</td></tr>`; }).join('')}
     </tbody></table></div>` : '';
   const form = !c ? '' : `
     <div class="section-title" style="margin:0 0 8px;"><h2 style="font-size:13.5px;">${ps.length?'Registrar otro pago':'Registrar pago'} de ${mesLabel(mes)}</h2></div>
@@ -6488,7 +6568,7 @@ function openModalPagoQuincena(mes, q){
     const d = desgloseQuincena(t, mes, q);
     return `<tr><td>${t.nombre}</td><td class="num">${d.totalAdelantos?'− '+fmt(d.totalAdelantos):'—'}</td><td class="num">${fmt(d.total)}</td><td><span class="link-btn" onclick="openModalDetalleSueldo('${t.id}','${mes}')">Detalle</span></td></tr>`;
   }).join('');
-  const estado = p ? pagoEstadoInfo(pagoEstado(p)).txt : null;
+  const estado = p ? pagoEstadoInfo(pagoEstado(p), p).txt : null;
   modalEl.innerHTML = `<h3>Jornales — ${q===1?'1ª':'2ª'} quincena</h3><div class="modal-sub">${mesLabel(mes)} · Calculado automáticamente: <b>${fmt(calc)}</b>${p?` · Registrado: <b>${fmt(p.monto)}</b> (${estado})`:''}</div>
     <div class="card card-table" style="margin-bottom:14px;max-height:220px;overflow:auto;"><table><thead><tr><th>Personal</th><th class="num">Adelantos</th><th class="num">A cobrar</th><th></th></tr></thead>
       <tbody>${detalle || '<tr class="empty-row"><td colspan="4">No hay personal cargado</td></tr>'}</tbody></table></div>
@@ -6541,7 +6621,7 @@ function openModalPagoCarga(mes, k){
   const detalle = state.trabajadores.filter(t=>cargasSocialesTrabajador(t)[k]>0).sort((a,b)=>a.nombre.localeCompare(b.nombre))
     .map(t=>`<tr><td>${t.nombre}</td><td class="num">${fmt(cargasSocialesTrabajador(t)[k])}</td></tr>`).join('');
   const medio = p ? p.formaPago : 'Transferencia '+BANCOS[0];
-  modalEl.innerHTML = `<h3>${label} — ${mesLabel(mes)}</h3><div class="modal-sub">Calculado: <b>${fmt(calc)}</b> (lo cargado en cada persona en blanco)${p?` · Registrado: <b>${fmt(p.monto)}</b> (${pagoEstadoInfo(pagoEstado(p)).txt})`:''}</div>
+  modalEl.innerHTML = `<h3>${label} — ${mesLabel(mes)}</h3><div class="modal-sub">Calculado: <b>${fmt(calc)}</b> (lo cargado en cada persona en blanco)${p?` · Registrado: <b>${fmt(p.monto)}</b> (${pagoEstadoInfo(pagoEstado(p), p).txt})`:''}</div>
     <div class="card card-table" style="margin-bottom:14px;max-height:200px;overflow:auto;"><table><thead><tr><th>Personal</th><th class="num">Por mes</th></tr></thead>
       <tbody>${detalle || '<tr class="empty-row"><td colspan="2">Nadie tiene este monto cargado (Jornales → Editar trabajador)</td></tr>'}</tbody></table></div>
     <div class="form-grid">
@@ -6635,7 +6715,7 @@ function pvCuentaDe(formaPago, fondo){
   if(formaPago==='Efectivo') return 'efectivo';
   if(!formaPago || formaPago==='A definir') return 'adefinir';
   if(formaPago===SALDO_A_FAVOR) return 'saldofavor';
-  const b = BANCOS.find(b=>formaPago==='Transferencia '+b);
+  const b = BANCOS.find(b=>formaPago==='Transferencia '+b || formaPago==='eCheq '+b);
   return b ? 'banco-'+b.toLowerCase() : 'banco'; // "banco" = transferencia/eCheq vieja sin banco
 }
 // Al revés: de la cuenta elegida en la hoja al medio de pago que se guarda.
@@ -6664,9 +6744,9 @@ function pagosDelViernes(fecha){
     const delDia = (p.pagosRealizados||[]).filter(x=>x.fecha===fecha && !x.deSaldoAFavor);
     if(delDia.length){
       (p.pagosRealizados||[]).forEach((x,idx)=>{ if(x.fecha!==fecha || x.deSaldoAFavor) return;
-        out.push({...base, idx, aplicado:x.aplicado!==false, monto:+x.monto||0, cuenta:pvCuentaDe(x.formaPago||p.formaPago, x.fondo), estado: x.aplicado===false?'Programado':'Pagado'}); });
-    } else if(p.fechaPago===fecha && pagoSaldo(p)>0){
-      out.push({...base, idx:-1, aplicado:false, monto:pagoSaldo(p), cuenta:pvCuentaDe(p.formaPago, p.origenFondo), estado: pagoEstado(p)==='parcial'?'Parcial (saldo)':'Pendiente'});
+        out.push({...base, idx, aplicado:x.aplicado!==false, monto:+x.monto||0, cuenta:pvCuentaDe(x.formaPago||p.formaPago, x.fondo), echeq:!!x.echeq, estado: x.echeq ? (x.aplicado===false?'Débito de eCheq (hoy)':'eCheq debitado') : (x.aplicado===false?'Programado':'Pagado')}); });
+    } else if(p.fechaPago===fecha && pagoSaldoAPagar(p)>0){
+      out.push({...base, idx:-1, aplicado:false, monto:pagoSaldoAPagar(p), cuenta:pvCuentaDe(p.formaPago, p.origenFondo), estado: pagoEstado(p)==='parcial'?'Parcial (saldo)':'Pendiente'});
     }
   });
   (state.ordenesCompra||[]).forEach(o=>{
@@ -6734,7 +6814,40 @@ function pvHojaHtml(enPantalla){
     h += `<tr><td>${nombre(k)}</td><td class="num">${v==null?linea:fmt(v)}</td><td class="num">${sal?'− '+fmt(sal):'—'}</td><td class="num${fin!=null&&fin<-MEDIO_CENTAVO?' pv-neg':''}"><b>${fin==null?linea:fmt(fin)}</b></td></tr>`;
   });
   h += `<tr class="pv-tot"><td>Total</td><td class="num">${falta?linea:fmt(tIni)}</td><td class="num">− ${fmt(total)}</td><td class="num">${faltaFin?linea:fmt(tFin)}</td></tr></tbody></table>`;
+  h += pvEcheqHtml(fecha, cuentas, (k)=>{ const v = pvSaldoIni(k); return v==null ? null : v - (salidas[k]||0); }, nombre, linea);
   h += `<div class="pv-nota">Los saldos al iniciar se cargan a mano y quedan guardados para esa fecha; las líneas vacías son para completar a mano. Solo figuran los pagos con fecha ${fmtFecha(fecha)}.</div>`;
+  return h;
+}
+// eCheq en la hoja del viernes: los entregados ese día (no salen del banco
+// hoy) y los que el banco va a debitar en los próximos 30 días, con el saldo
+// de cada banco después de cubrirlos. No cambian los saldos del día.
+function echeqsDe(filtro){
+  const out = [];
+  state.pagos.forEach(p=>(p.pagosRealizados||[]).forEach(x=>{
+    if(!x.echeq || !filtro(x)) return;
+    const prov = getProveedor(p.proveedorId);
+    out.push({pagoId:p.id, prov:prov?prov.nombre:'Sin proveedor', concepto:p.concepto, obra:p.obraId?(getObra(p.obraId)?.code||''):'', banco:x.formaPago.replace('eCheq ',''), cuenta:pvCuentaDe(x.formaPago), emitido:x.emitido, debito:x.fecha, monto:+x.monto||0});
+  }));
+  return out.sort((a,b)=>a.debito.localeCompare(b.debito));
+}
+function pvEcheqHtml(fecha, cuentas, finDe, nombre, linea){
+  const entregados = echeqsDe(x=>x.emitido===fecha);
+  const hasta = addDays(fecha, 30);
+  const aCubrir = echeqsDe(x=>x.fecha>fecha && x.fecha<=hasta);
+  if(!entregados.length && !aCubrir.length) return '';
+  const tabla = (lista, conEntrega)=> `<table class="pv-t"><colgroup><col style="width:29%"><col style="width:8%"><col style="width:15%"><col style="width:15%"><col style="width:15%"><col style="width:18%"></colgroup><thead><tr><th>Proveedor / concepto</th><th>Obra</th><th>Banco</th><th>${conEntrega?'Se entregó':'Se entrega'}</th><th>Se debita</th><th class="num">Importe</th></tr></thead><tbody>${
+    lista.map(e=>`<tr><td><b>${e.prov}</b><div class="pv-conc">${e.concepto}</div></td><td>${e.obra||'—'}</td><td>eCheq ${e.banco}</td><td class="mono" style="white-space:nowrap;">${fmtFecha(e.emitido)}</td><td class="mono" style="white-space:nowrap;">${fmtFecha(e.debito)}</td><td class="num">${fmt(e.monto)}</td></tr>`).join('')}</tbody></table>`;
+  let h = '';
+  if(entregados.length){
+    h += `<div class="pv-sec" style="margin-top:20px;"><span>eCheq entregados hoy</span><span>${fmt(entregados.reduce((a,e)=>a+e.monto,0))} · no salen hoy del banco</span></div>` + tabla(entregados, true);
+  }
+  if(aCubrir.length){
+    h += `<div class="pv-sec" style="margin-top:20px;"><span>eCheq a cubrir (se debitan hasta el ${fmtFecha(hasta)})</span><span>${fmt(aCubrir.reduce((a,e)=>a+e.monto,0))}</span></div>` + tabla(aCubrir, true);
+    const porCuenta = {}; aCubrir.forEach(e=>porCuenta[e.cuenta]=(porCuenta[e.cuenta]||0)+e.monto);
+    h += `<table class="pv-t pv-echeq-saldos"><colgroup><col style="width:34%"><col><col><col></colgroup><thead><tr><th>Banco</th><th class="num">Al final del día</th><th class="num">eCheq a cubrir</th><th class="num">Queda</th></tr></thead><tbody>${
+      Object.keys(porCuenta).map(k=>{ const fin = finDe(k), d = fin==null ? null : fin - porCuenta[k];
+        return `<tr><td>${nombre(k)}</td><td class="num">${fin==null?linea:fmt(fin)}</td><td class="num">− ${fmt(porCuenta[k])}</td><td class="num${d!=null&&d<-MEDIO_CENTAVO?' pv-neg':''}"><b>${d==null?linea:fmt(d)}</b></td></tr>`; }).join('')}</tbody></table>`;
+  }
   return h;
 }
 // Última cuenta que se usó con un proveedor (para sugerirla en la hoja).
@@ -6872,7 +6985,7 @@ function imprimirPagos(){
       <thead><tr><th>Obra / destino</th><th>Concepto</th><th>Nº OC</th><th>Proveedor / factura</th><th class="num">Monto</th><th class="num">Saldo</th><th>Fecha de pago</th><th>Estado</th></tr></thead>
       <tbody>
         ${rows.length ? rows.map(p=>{
-          const {txt:estadoTxt} = pagoEstadoInfo(pagoEstado(p));
+          const {txt:estadoTxt} = pagoEstadoInfo(pagoEstado(p), p);
           const destino = destinoPagoTxt(p);
           const prov = getProveedor(p.proveedorId);
           const provTxt = prov ? `${prov.nombre}${p.numeroFactura?' · '+p.numeroFactura:''}` : '—';
@@ -6978,9 +7091,9 @@ function openModalPagoProveedor(){
 // medio de pago y, si era FIMA, el fondo). Por dentro se sigue guardando
 // igual — medio de pago (+ fondo si es FIMA): el selector completa los
 // campos ocultos #f-forma y #f-fondo que leen los formularios.
-const salidaTxt = (m)=> m==='A definir' ? 'A definir' : (m.startsWith('Transferencia ') && BANCOS.includes(m.slice(14)) ? 'Banco '+m.slice(14) : medioPagoTxt(m));
+const salidaTxt = (m)=> m==='A definir' ? 'A definir' : esEcheq(m) ? m+' (diferido)' : (m.startsWith('Transferencia ') && BANCOS.includes(m.slice(14)) ? 'Banco '+m.slice(14) : medioPagoTxt(m));
 function salidaFieldHtml(forma, fondo, opts={}){
-  const lista = [...(opts.conADefinir?['A definir']:[]), ...BANCOS.map(b=>'Transferencia '+b), 'Efectivo'];
+  const lista = [...(opts.conADefinir?['A definir']:[]), ...BANCOS.map(b=>'Transferencia '+b), 'Efectivo', ...(opts.conEcheq?ECHEQ_MEDIOS:[])];
   const val = forma==='FIMA' ? 'FIMA|'+(fondo||'') : (forma||lista[0]);
   let h = lista.map(m=>`<option value="${m}" ${val===m?'selected':''}>${salidaTxt(m)}</option>`).join('');
   if(forma && forma!=='FIMA' && !lista.includes(forma)) h += `<option value="${forma}" selected>${medioPagoTxt(forma)}</option>`;
@@ -6997,6 +7110,15 @@ function onMedioPagoChange(){
     document.getElementById('f-fondo').value = fondo||'';
   }
   const sel = document.getElementById('f-forma'); if(!sel) return;
+  const wd = document.getElementById('wrap-debito');
+  if(wd){
+    const ech = esEcheq(sel.value);
+    wd.classList.toggle('hidden', !ech);
+    const lf = document.getElementById('lbl-fecha-pago'); if(lf) lf.textContent = ech ? 'Fecha de entrega del eCheq' : 'Fecha de pago';
+    const nota = document.getElementById('nota-pago'); if(nota) nota.textContent = ech
+      ? 'El eCheq no saca plata hoy: la factura queda cubierta y el banco lo debita en la fecha de débito (ahí se descuenta). Se ve en "eCheq a cubrir" de Pagos del viernes.'
+      : 'Si la fecha es futura (ej: un cheque diferido), queda "Programado": no se descuenta la plata todavía, recién se aplica sola cuando llegue esa fecha.';
+  }
   const wrap = document.getElementById('wrap-fondo'); if(!wrap) return;
   wrap.classList.toggle('hidden', sel.value!=='FIMA');
 }
@@ -7116,6 +7238,7 @@ function openModalCompra(preselectObraId, editId, preselectTipo){
       <div class="field span2 hidden" id="wrap-proveedor-nuevo"><label>Nombre del nuevo proveedor</label><input id="f-proveedor-nuevo" placeholder="Nombre"></div>
       <div class="field" id="wrap-unitario"><label>Importe sin IVA ($)</label><input id="f-unitario" class="mono-in" type="number" step="0.01" value="${editing?editing.unitario:0}" oninput="previewCompraMonto()"></div>
       <div class="field checkbox" id="wrap-iva"><input type="checkbox" id="f-iva" onchange="previewCompraMonto()" ${editing&&editing.ivaAplica?'checked':''}><label>La factura tiene IVA (21%)</label></div>
+      <div class="field span2" id="wrap-fact-archivo"><label>Factura (PDF o foto)${editing&&editing.facturaUrl?` — ya tiene una: <a href="${escAttr(editing.facturaUrl)}" target="_blank" rel="noopener">ver</a> (subí otra para reemplazarla)`:''}</label>${isBackendConfigured()?`<input id="f-fact-file" type="file" accept="application/pdf,image/*">`:`<div class="muted" style="font-size:12px;">Para subir archivos hace falta la conexión con la base de datos.</div>`}</div>
     </div>
     <details class="mas-datos" id="wrap-mas" ${masAbierto?'open':''}><summary>+ Más datos de la factura <span>(cantidad, fecha de factura, percepciones, Nº de OC)</span></summary>
     <div class="form-grid">
@@ -7209,6 +7332,7 @@ function eliminarConsumoStock(id){
   renderAll();
 }
 function submitCompra(editId){
+  const factFile = document.getElementById('f-fact-file') && document.getElementById('f-fact-file').files[0];
   const tipo = document.getElementById('f-tipo').value;
   const obraId = tipo==='obra' ? document.getElementById('f-obra').value : null;
   const categoria = document.getElementById('f-cat').value;
@@ -7248,6 +7372,7 @@ function submitCompra(editId){
   const fechaPago = sinFecha? null : (document.getElementById('f-fechapago').value || today());
   const fondo = (!sinFecha && formaPago==='FIMA') ? document.getElementById('f-fondo').value : null;
 
+  let pagoIdFactura = editId;
   if(editId){
     const p = state.pagos.find(x=>x.id===editId);
     const obraAnteriorId = p.obraId;
@@ -7273,31 +7398,36 @@ function submitCompra(editId){
   } else {
     const p = {id:newId('p'), tipo, obraId, categoria, concepto, cantidad, unitario, ivaAplica, percepcionIva, percepcionIibb, percepcionGanancias, monto, proveedorId, numeroFactura, numeroOC, fechaFactura, formaPago, fechaPago, origenFondo:fondo, pagosRealizados:[]};
     state.pagos.push(p);
+    pagoIdFactura = p.id;
     aplicarCompromisoDePago(p, fechaPago, formaPago, fondo);
     if(tipo==='obra'){ const o=getObra(obraId); if(o) recomputeObraReal(o); }
   }
   closeModal(); renderAll(); toast(editId ? 'Gasto actualizado' : (tipo==='obra' && getObra(obraId) ? `Gasto registrado en ${getObra(obraId).code}` : 'Gasto registrado'));
+  if(factFile) subirFacturaGasto(pagoIdFactura, factFile);
 }
 
 function openModalFinalizarPago(pagoId){
   const p = state.pagos.find(x=>x.id===pagoId);
-  const saldo = pagoSaldo(p);
+  const saldo = pagoSaldoAPagar(p);
+  const ech = pagoEcheqPendiente(p);
   const medioActual = MEDIOS_PAGO_REALES.includes(p.formaPago) ? p.formaPago : MEDIOS_PAGO_REALES[0];
-  modalEl.innerHTML = `<h3>Pagar</h3><div class="modal-sub">${p.concepto} · Total ${fmt(p.monto)} · Saldo pendiente ${fmt(saldo)}</div>
+  // Si ya hay un eCheq entregado, su fecha de débito no es la de este pago.
+  const fechaIni = ech>0 ? today() : (p.fechaPago||today());
+  modalEl.innerHTML = `<h3>Pagar</h3><div class="modal-sub">${p.concepto} · Total ${fmt(p.monto)} · Saldo pendiente ${fmt(saldo)}${ech>0?` (además hay ${fmt(ech)} en eCheq entregados, todavía sin debitar)`:''}</div>
     <div class="form-grid">
       <div class="field span2"><label>Monto a pagar ($)</label><input id="f-monto" class="mono-in" type="number" step="0.01" value="${r2(saldo)}"></div>
-      ${salidaFieldHtml(medioActual, p.origenFondo, {conADefinir:false, saldoAFavor:saldoAFavorProveedor(p.proveedorId)})}
-      <div class="field"><label>Fecha de pago</label><input id="f-fecha" type="date" value="${p.fechaPago||today()}"></div>
-
+      ${salidaFieldHtml(medioActual, p.origenFondo, {conADefinir:false, conEcheq:true, saldoAFavor:saldoAFavorProveedor(p.proveedorId)})}
+      <div class="field"><label id="lbl-fecha-pago">Fecha de pago</label><input id="f-fecha" type="date" value="${fechaIni}" oninput="const d=document.getElementById('f-debito'); if(d && this.value) d.value=addDays(this.value,30);"></div>
+      <div class="field hidden" id="wrap-debito"><label>Fecha de débito del eCheq</label><input id="f-debito" type="date" value="${addDays(fechaIni<today()?today():fechaIni,30)}"></div>
     </div>
-    <div class="modal-sub" style="margin-top:6px;">Si la fecha es futura (ej: un cheque diferido), queda "Programado": no se descuenta la plata todavía, recién se aplica sola cuando llegue esa fecha.</div>
+    <div class="modal-sub" id="nota-pago" style="margin-top:6px;">Si la fecha es futura (ej: un cheque diferido), queda "Programado": no se descuenta la plata todavía, recién se aplica sola cuando llegue esa fecha.</div>
     <div class="modal-actions"><button class="btn btn-ghost" onclick="closeModal()">Cancelar</button><button class="btn btn-primary" onclick="submitFinalizarPago('${pagoId}')">Pagar</button></div>`;
   overlay.classList.add('open');
   onMedioPagoChange();
 }
 function submitFinalizarPago(pagoId){
   const p = state.pagos.find(x=>x.id===pagoId);
-  const saldo = pagoSaldo(p);
+  const saldo = pagoSaldoAPagar(p);
   let monto = +document.getElementById('f-monto').value||0;
   if(monto<=0) { closeModal(); return; }
   if(monto>saldo) monto = saldo;
@@ -7308,10 +7438,24 @@ function submitFinalizarPago(pagoId){
     const credito = saldoAFavorProveedor(p.proveedorId);
     if(credito<MEDIO_CENTAVO){ alert('Este proveedor no tiene saldo a favor.'); return; }
     if(monto>credito+MEDIO_CENTAVO){ alert(`El saldo a favor del proveedor es ${fmt(credito)}. Pagá hasta ese monto con el saldo a favor y el resto desde otra cuenta.`); return; }
-    p.pagosRealizados = (p.pagosRealizados||[]).filter(x=>x.aplicado!==false);
+    p.pagosRealizados = (p.pagosRealizados||[]).filter(x=>x.aplicado!==false || x.echeq);
     p.pagosRealizados.push({fecha, monto, fondo:null, formaPago, aplicado:true, deSaldoAFavor:true});
     marcarEditado('pagos', pagoId);
     closeModal(); renderAll(); toast('Pago registrado con saldo a favor');
+    return;
+  }
+  if(esEcheq(formaPago)){
+    const debito = document.getElementById('f-debito').value;
+    if(!debito){ alert('Cargá la fecha de débito del eCheq.'); return; }
+    if(debito < fecha){ alert('La fecha de débito no puede ser anterior a la de entrega.'); return; }
+    const aplicado = debito <= today();
+    p.pagosRealizados = (p.pagosRealizados||[]).filter(x=>x.aplicado!==false || x.echeq);
+    p.pagosRealizados.push({fecha:debito, emitido:fecha, monto, fondo:null, formaPago, aplicado, echeq:true});
+    p.formaPago = formaPago;
+    if(pagoSaldoAPagar(p) < MEDIO_CENTAVO) p.fechaPago = debito;
+    if(aplicado) state.caja -= monto;
+    marcarEditado('pagos', pagoId);
+    closeModal(); renderAll(); toast(`eCheq registrado — se debita el ${fmtFecha(debito)}`);
     return;
   }
   const esFutura = fecha > today();
@@ -7322,7 +7466,7 @@ function submitFinalizarPago(pagoId){
   // reprogramando a otra fecha) — si no, ese compromiso viejo quedaría
   // pegado y terminaría descontando la plata dos veces cuando llegue su
   // fecha original. Nunca toca lo que ya se pagó de verdad.
-  p.pagosRealizados = (p.pagosRealizados||[]).filter(x=>x.aplicado!==false);
+  p.pagosRealizados = (p.pagosRealizados||[]).filter(x=>x.aplicado!==false || x.echeq);
   p.pagosRealizados.push({fecha, monto, fondo, formaPago, aplicado: !esFutura});
   if(fondo) p.origenFondo = fondo;
   marcarEditado('pagos', pagoId);
