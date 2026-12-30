@@ -81,7 +81,9 @@ const SCHEMAS = {
     'impuestosConfigJSON',
     // saldosViernesJSON: saldos al iniciar el día de la hoja "Pagos del
     // viernes", por fecha (los ve todo el equipo).
-    'saldosViernesJSON'],
+    'saldosViernesJSON',
+    // Para el presupuesto y el remito del cliente.
+    'ingBrutos', 'inicioActividades'],
   eliminados: ['coleccion', 'id', 'fecha'],
   // Conceptos de la grilla de Costos fijos (Pagos → Costos fijos).
   costosFijos: ['id', 'nombre', 'categoria', 'montoMensual', 'formaPago', 'diaPago'],
@@ -432,6 +434,7 @@ function writeState_(state) {
     e.valoresJornales !== undefined ? JSON.stringify(e.valoresJornales || {}) : (empresaPrevia.valoresJornalesJSON || ''),
     e.impuestosConfig !== undefined ? JSON.stringify(e.impuestosConfig || {}) : (empresaPrevia.impuestosConfigJSON || ''),
     e.saldosViernes !== undefined ? JSON.stringify(e.saldosViernes || {}) : (empresaPrevia.saldosViernesJSON || ''),
+    campoFirma('ingBrutos'), campoFirma('inicioActividades'),
   ]);
 
   // Igual: si el guardado viene de una versión vieja de la app (sin esta

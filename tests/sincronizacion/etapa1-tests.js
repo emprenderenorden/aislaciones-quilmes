@@ -62,7 +62,7 @@ const MES='2026-11';
     ok(/desc-line/.test(sum) && /<b>− Descuento \(10% sobre el subtotal sin IVA\)<\/b>/.test(sum) && /Sale de la ganancia/.test(sum), 'el descuento sale en negrita y aclara que sale de la ganancia');
     ok(/Beneficio<\/span>/.test(sum) && /<b>Ganancia neta a repartir<\/b>/.test(sum), 'abajo: beneficio − descuento = ganancia neta a repartir');
     const c=await A.evaluate(()=>buildState.computed);
-    ok(cerca(c.descuentoARS, c.subtotalPresupuesto*0.1) && cerca(c.gananciaNeta, c.beneficioARS-c.descuentoARS), 'el cálculo no cambia (10% del subtotal, sale del beneficio)');
+    ok(cerca(c.descuentoARS, c.subtotalPresupuesto*0.1) && cerca(c.gananciaAntesGanancias, c.beneficioARS+c.impGanancias-c.descuentoARS) && cerca(c.gananciaNeta, c.gananciaAntesGanancias*(1-c.ganPctPres/100)), 'el descuento es el 10% del subtotal y sale de la ganancia (después de Ganancias)');
 
     console.log('E4 — Planilla de Pagos y estado de resultados de la obra');
     await A.evaluate(()=>{

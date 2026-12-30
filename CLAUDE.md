@@ -89,6 +89,9 @@ pegarlo y crear una nueva versión):
 - [ ] `DatosEmpresa`: columna `saldosViernesJSON` (saldos al iniciar el día
       de "Pagos del viernes", por fecha, para que los vea todo el equipo). Ver
       "etapa 1 de la reunión con el dueño" en el registro de abajo.
+- [ ] `DatosEmpresa`: columnas `ingBrutos` e `inicioActividades` (salen en
+      el presupuesto para el cliente y en el remito). Ver "etapa 2 de la
+      reunión con el dueño" en el registro de abajo.
 
 Al volver a desplegar, recordar
 cambiar `SECRET` por la clave real (el repo tiene el placeholder) y hacer
@@ -2099,3 +2102,50 @@ principio de `backend-AppsScript.gs`).
     libres, saldo recordado por fecha, guardado y visto por otra pestaña, PDF
     sin datos de la empresa) e `iva-tests.js` (ganancia antes/después de
     Ganancias, Diferencia de la X-790) ajustadas; las demás siguen pasando.
+- **Nuevo (30/12): etapa 2 de la reunión con el dueño — Ganancias en el
+  precio, presupuesto para el cliente y remito de finalización.**
+  - **Ganancias sumado al precio** (armador): campo "Impuesto a las ganancias
+    (%)" (35% por defecto, de ⚙ Alícuotas; `presupuestoDetalle.gananciasPct`).
+    Va dentro de Impuestos como beneficio × t / (1 − t), así que pagado el
+    impuesto a repartir queda el beneficio cargado. El resumen muestra
+    Beneficio + Ganancias − Descuento = ganancia antes de Ganancias −
+    impuesto = ganancia neta a repartir. Se guarda en `presupuestoResumen`
+    (`ganancias`, `gananciaAntesGanancias`, `gananciasEst`) y el
+    presupuestado del estado de resultados de la obra lo usa (cierra con el
+    armador). Los presupuestos viejos se reabren con 0% para no cambiarles el
+    precio sin querer. Las retenciones de Ganancias al cobrar ya se
+    descuentan en la Planilla (Ganancias a apartar = estimado − ya retenido).
+  - **Presupuesto para el cliente** (botón al final del armador y
+    "📄 Presupuesto para cliente" en la obra; vista `prescliente`): ítems con
+    el nombre que ve el cliente (artículo, descripción, cantidad, precio de
+    referencia), que arrancan copiados de los materiales y se renombran,
+    agregan, ordenan o quitan. Los precios se calculan solos (`pcLineas`):
+    cada renglón pesa según precio de referencia × cantidad y se escala para
+    sumar el presupuesto sin IVA (logística, estadía, mano de obra, beneficio,
+    impuestos y comisión quedan repartidos adentro; con descuento sale la
+    columna % Dto.). Datos del cliente (razón social, domicilio, CUIT,
+    condición de IVA), número, fecha, vencimiento, moneda y un recuadro libre
+    de observaciones y condiciones. Una obra nueva arranca con los datos del
+    último presupuesto del mismo cliente y las últimas observaciones. PDF con
+    el formato del de Xubio (sin la marca de Xubio): marca de agua BORRADOR si
+    la obra no está aceptada / en curso / finalizada. Se guarda en
+    `presupuestoDetalle.clientePres` (desde el armador, con "Guardar
+    presupuesto"; desde la obra, con su botón "Guardar"). Cambiar los costos
+    después no pierde los nombres: solo se reajustan los precios.
+  - **Remito de finalización** ("🧾 Remito de finalización" en la obra,
+    `openModalRemito`): número (el primero a mano siguiendo Xubio; después
+    propone el siguiente), fecha, datos del cliente, purchase order, ítems sin
+    precio (del presupuesto para el cliente) y observaciones ("FINALIZACIÓN DE
+    SERVICIOS… SEGÚN: PRESUPUESTO X-…"). PDF con la X de "Documento no válido
+    como factura", "Recibí conforme", firma y aclaración. Se guarda en
+    `presupuestoDetalle.remito`.
+  - **Datos de la empresa:** Ing. Brutos e Inicio de actividades
+    (`ingBrutos`, `inicioActividades`). **Requiere redeploy** (checklist
+    arriba); hasta entonces se pierden al recargar. Lo demás viaja dentro de
+    `presupuestoDetalleJSON`, sin redeploy.
+  - Probado (`tests/sincronizacion/etapa2-tests.js`, 33 pruebas): Ganancias
+    35/65 y con 0%, presupuesto que suma el total sin IVA, solo ítems
+    renombrados, BORRADOR, % Dto., guardado y otra pestaña, datos del mismo
+    cliente, remito (número siguiente, sin precios, PO), datos de la empresa y
+    390px. Las demás suites siguen pasando (`etapa1` ajustada: la ganancia
+    neta ahora es después de Ganancias).

@@ -143,6 +143,10 @@
      entran, se deslizan de costado DENTRO del recuadro. */
   .card-table{padding:6px 4px 4px;overflow-x:auto;-webkit-overflow-scrolling:touch;}
   .subtotal-row td{font-weight:700;background:#FAFBFB;}
+  .pc-cta{display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap;margin-top:14px;} .pc-cta .sub{font-size:12.5px;color:var(--muted);margin-top:3px;max-width:620px;}
+  .pc-tabla input,.pc-tabla select{width:100%;} .pc-tabla td{vertical-align:top;} .pc-tabla textarea{width:100%;min-height:38px;resize:vertical;font:inherit;}
+  .pc-aviso{background:#FFF6E5;border:1px solid #F0C36D;border-radius:8px;padding:8px 12px;font-size:12.5px;margin:8px 0;}
+  textarea.pc-obs{width:100%;min-height:220px;font:inherit;font-size:13px;}
   .summary-line.desc-line{color:var(--bad);} .desc-nota{font-size:12px;font-weight:400;color:var(--muted);}
   /* Jornales: la columna de nombres queda fija al deslizar la tabla de costado */
   .tabla-jornales th:first-child,.tabla-jornales td:first-child{position:sticky;left:0;z-index:2;background:var(--surface);box-shadow:1px 0 0 var(--line);white-space:nowrap;}
@@ -564,6 +568,8 @@
   </div>
 
   <!-- ============ PRESUPUESTO BUILDER ============ -->
+  <div class="view" id="view-prescliente"><div id="pc-body"></div></div>
+
   <div class="view" id="view-presupuesto">
     <div class="topbar">
       <div><h1 id="pb-title">Presupuestar obra</h1><div class="sub">Materiales, mano de obra, beneficio e impuestos → presupuesto final + IVA</div></div>
@@ -619,6 +625,7 @@
         <div class="field"><label>Impuesto débito/crédito (%)</label><input id="pb-debcred" class="cell-input mono-in" type="number" step="0.01" value="0.6" oninput="recomputeBuildTotals()"></div>
         <div class="field"><label>IVA (%)</label><input id="pb-iva" class="cell-input mono-in" type="number" step="0.5" value="21" oninput="recomputeBuildTotals()"></div>
         <div class="field"><label>Descuento (%)</label><input id="pb-descuento" class="cell-input mono-in" type="number" step="0.5" value="0" oninput="recomputeBuildTotals()"></div>
+        <div class="field"><label>Impuesto a las ganancias (%) — se suma al precio</label><input id="pb-ganancias" class="cell-input mono-in" type="number" step="0.5" value="35" oninput="recomputeBuildTotals()"></div>
       </div>
     </div>
 
@@ -643,6 +650,11 @@
 
     <div class="section-title"><h2>Resultado del presupuesto</h2></div>
     <div class="card" id="pb-summary"></div>
+
+    <div class="card pc-cta">
+      <div><b>Presupuesto para el cliente</b><div class="sub">Los ítems con los nombres que ve el cliente, con precios que suman el total (sin costos, beneficio ni impuestos internos), sus datos y las observaciones.</div></div>
+      <button class="btn btn-dark" onclick="openPresupuestoCliente('build')">📄 Armar presupuesto para cliente</button>
+    </div>
 
     <div class="modal-actions">
       <button class="btn btn-ghost" onclick="showView('obra'); showObraSubview('lista');">Cancelar</button>
@@ -1842,6 +1854,8 @@ function puedeRecargarSinPerderNada(){
   if(overlay.classList.contains('open')) return false;
   const vistaPresupuesto = document.getElementById('view-presupuesto');
   if(vistaPresupuesto && vistaPresupuesto.classList.contains('active')) return false;
+  const vistaCliente = document.getElementById('view-prescliente');
+  if(vistaCliente && vistaCliente.classList.contains('active')) return false;
   const activo = document.activeElement;
   if(activo && ['INPUT','TEXTAREA','SELECT'].includes(activo.tagName)) return false;
   return true;
@@ -1976,9 +1990,9 @@ function closeMobileSidebar(){
   document.getElementById('sidebar').classList.remove('mobile-open');
   document.getElementById('sidebar-backdrop').classList.remove('show');
 }
-const VALID_VIEWS = ['dashboard','obra','jornales','ordenes','pagos','fima','stock','resultados','anual','presupuesto','mas'];
+const VALID_VIEWS = ['dashboard','obra','jornales','ordenes','pagos','fima','stock','resultados','anual','presupuesto','prescliente','mas'];
 function applyView(name){
-  document.querySelectorAll('.nav-item').forEach(i=>i.classList.toggle('active', i.dataset.view===name || (name==='presupuesto' && i.dataset.view==='obra')));
+  document.querySelectorAll('.nav-item').forEach(i=>i.classList.toggle('active', i.dataset.view===name || ((name==='presupuesto'||name==='prescliente') && i.dataset.view==='obra')));
   document.querySelectorAll('.view').forEach(v=>v.classList.toggle('active', v.id==='view-'+name));
   actualizarTituloBarra(name);
   marcarMenuInferior(name);
@@ -2196,12 +2210,12 @@ function obraEstadoResultados(o){
     iibb: baseImp*(pd.iibbPct||0),
     debCred: baseImp*(1+ivaPct/100)*((pd.debCredPct||0)/100),
     comision: pr.comisionVendedor||0,
-    gananciaAntesGanancias: pr.gananciaNeta ?? ((pr.beneficio||0)-(pr.descuento||0)),
+    gananciaAntesGanancias: pr.gananciaAntesGanancias ?? pr.gananciaNeta ?? ((pr.beneficio||0)-(pr.descuento||0)),
     cargasSociales: +pd.cargasSociales||0,
   };
   pres.costosTotal = obraPresTotal(o);
   pres.margen = pres.ventas - pres.costosTotal;
-  pres.ganancias = Math.max(0, pres.gananciaAntesGanancias) * ganPct;
+  pres.ganancias = pr.gananciasEst ?? Math.max(0, pres.gananciaAntesGanancias) * ganPct;
   pres.gananciaNeta = pres.gananciaAntesGanancias - pres.ganancias;
   const socio1Nombre = pd.socio1Nombre || 'Socio 1', socio1Pct = pd.socio1Pct ?? 0;
   const socio2Nombre = pd.socio2Nombre || 'Socio 2', socio2Pct = pd.socio2Pct ?? 0;
@@ -2483,6 +2497,7 @@ function renderObraDetail(){
   if(o.estado==='rechazado') actions.innerHTML = `<button class="btn btn-ghost btn-sm" onclick="openPresupuestoBuilder('${o.id}')">Editar presupuesto</button><button class="btn btn-ghost btn-sm" onclick="volverABorrador('${o.id}')">Volver a borrador</button>`;
   if(o.estado==='en curso') actions.innerHTML = `<button class="btn btn-ghost btn-sm" onclick="openPresupuestoBuilder('${o.id}')">Editar presupuesto</button><button class="btn btn-ghost btn-sm" onclick="finalizarObra('${o.id}')">Finalizar obra</button>`;
   if(o.estado==='finalizada') actions.innerHTML = `<button class="btn btn-ghost btn-sm" onclick="openPresupuestoBuilder('${o.id}')">Editar presupuesto</button>`;
+  actions.innerHTML += `<button class="btn btn-ghost btn-sm" onclick="openPresupuestoCliente('${o.id}')">📄 Presupuesto para cliente</button><button class="btn btn-ghost btn-sm" onclick="openModalRemito('${o.id}')">🧾 Remito de finalización</button>`;
   actions.innerHTML += `<button class="btn btn-ghost btn-sm" style="color:var(--bad);border-color:var(--bad);" onclick="eliminarObra('${o.id}')">Eliminar obra</button>`;
 
   const sinPresupuesto = obraSinPresupuesto(o);
@@ -2889,6 +2904,7 @@ function openPresupuestoBuilder(obraId){
   document.getElementById('pb-code').value=''; document.getElementById('pb-cliente').value=''; document.getElementById('pb-encargado').value='';
   document.getElementById('pb-fecha').value=today(); document.getElementById('pb-fecha-factura').value=today(); document.getElementById('pb-cotizacion').value=1450;
   document.getElementById('pb-benef').value=108; document.getElementById('pb-debcred').value=0.6; document.getElementById('pb-iva').value=21; document.getElementById('pb-descuento').value=0; setIibbPresupuesto(0.03);
+  document.getElementById('pb-ganancias').value = impuestosConfig().gananciasPct ?? 35;
   document.getElementById('pb-dias').value=0; document.getElementById('pb-cargas-sociales').value=0;
   document.getElementById('pb-vendedor-modo').value='pct'; document.getElementById('pb-vendedor-pct').value=8; document.getElementById('pb-vendedor-monto').value=0;
   document.getElementById('wrap-vendedor-pct').classList.remove('hidden'); document.getElementById('wrap-vendedor-monto').classList.add('hidden');
@@ -2905,7 +2921,14 @@ function openPresupuestoBuilder(obraId){
     document.getElementById('pb-fecha-factura').value = (o.facturasVenta&&o.facturasVenta[0]) ? o.facturasVenta[0].fecha : o.fechaInicio;
     document.getElementById('pb-title').textContent = 'Editar presupuesto — ' + o.code;
     if(o.presupuestoDetalle){
+      buildState.clientePres = o.presupuestoDetalle.clientePres ? JSON.parse(JSON.stringify(o.presupuestoDetalle.clientePres)) : null;
+      buildState.remito = o.presupuestoDetalle.remito || null;
+    }
+    if(o.presupuestoDetalle && o.presupuestoDetalle.mpItems){
       const d = o.presupuestoDetalle;
+      // Los presupuestos de antes no tenían Ganancias en el precio: se
+      // reabren con 0 para no cambiarles el precio sin querer.
+      document.getElementById('pb-ganancias').value = d.gananciasPct ?? 0;
       buildState.mpItems = d.mpItems.map(i=>({...i})); buildState.logItems = d.logItems.map(i=>({...i})); buildState.estItems = d.estItems.map(i=>({...i})); buildState.moRoles = d.moRoles.map(i=>({...i}));
       document.getElementById('pb-cotizacion').value = d.cotizacion; document.getElementById('pb-benef').value = (d.factor||0)*100; document.getElementById('pb-debcred').value = d.debCredPct; setIibbPresupuesto(d.iibbPct); document.getElementById('pb-iva').value = d.ivaPct; document.getElementById('pb-descuento').value = d.descuentoPct; document.getElementById('pb-dias').value = d.dias;
       document.getElementById('pb-cargas-sociales').value = d.cargasSociales||0;
@@ -2990,7 +3013,12 @@ function recomputeBuildTotals(){
   const impDebCred = baseImp*(1+ivaPct)*debCredPct;
   const iibbPct = +document.getElementById('pb-provincia').value||0;
   const impIIBB = baseImp*iibbPct;
-  const impuestosARS = impDebCred+impIIBB;
+  // Ganancias: se suma al precio de modo que, pagado el impuesto, a repartir
+  // quede el beneficio cargado (beneficio × t / (1 − t)).
+  const ganPctPres = Math.min(90, Math.max(0, +document.getElementById('pb-ganancias').value||0));
+  const tGan = ganPctPres/100;
+  const impGanancias = tGan>0 ? beneficioARS*tGan/(1-tGan) : 0;
+  const impuestosARS = impDebCred+impIIBB+impGanancias;
   const subtotalPresupuesto = costosARS+beneficioARS+impuestosARS;
   const descPct = (+document.getElementById('pb-descuento').value||0)/100;
   const descuentoARS = subtotalPresupuesto*descPct;
@@ -3002,7 +3030,11 @@ function recomputeBuildTotals(){
   const presupuestoSinIva = subtotalPrevioComisiones + comisionVendedor;
   const ivaARS = presupuestoSinIva*ivaPct;
   const totalConIva = presupuestoSinIva+ivaARS;
-  const gananciaNeta = beneficioARS - descuentoARS;
+  const gananciaAntesGanancias = beneficioARS + impGanancias - descuentoARS;
+  const gananciasEst = Math.max(0, gananciaAntesGanancias)*tGan;
+  const gananciaNeta = gananciaAntesGanancias - gananciasEst;
+  // Lo que quedaría a repartir sin descuento (para explicar cuánto le saca).
+  const gananciaSinDescuento = (beneficioARS + impGanancias)*(1-tGan);
   const socio1Nombre = document.getElementById('pb-socio1-nombre').value.trim()||'Socio 1';
   const socio2Nombre = document.getElementById('pb-socio2-nombre').value.trim()||'Socio 2';
   const socio1Pct = +document.getElementById('pb-socio1-pct').value||0;
@@ -3012,7 +3044,7 @@ function recomputeBuildTotals(){
   const aqMonto = gananciaNeta - socio1Monto - socio2Monto;
   const cotizacion = +document.getElementById('pb-cotizacion').value||0;
   const usd = (n)=> cotizacion>0 ? ` <span style="color:var(--muted);">(${fmtUsd(n/cotizacion)})</span>` : '';
-  buildState.computed = {materialesARS, manoObraARS, cargasSociales, costosARS, beneficioARS, impuestosARS, subtotalPresupuesto, descuentoARS, subtotalPrevioComisiones, vendedorModo, vendedorPct, vendedorMonto, comisionVendedor, presupuestoSinIva, ivaARS, totalConIva, moSubtotalDia, mpTotal, logTotal, estTotal, gananciaNeta, socio1Monto, socio2Monto, aqMonto};
+  buildState.computed = {ganPctPres, impGanancias, gananciaAntesGanancias, gananciasEst, materialesARS, manoObraARS, cargasSociales, costosARS, beneficioARS, impuestosARS, subtotalPresupuesto, descuentoARS, subtotalPrevioComisiones, vendedorModo, vendedorPct, vendedorMonto, comisionVendedor, presupuestoSinIva, ivaARS, totalConIva, moSubtotalDia, mpTotal, logTotal, estTotal, gananciaNeta, socio1Monto, socio2Monto, aqMonto};
   const comisionLabel = vendedorModo==='monto' ? `Comisión vendedor (monto fijo)` : `Comisión vendedor (${vendedorPct}% s/ subtotal previo de comisiones)`;
   document.getElementById('pb-summary').innerHTML = `
     <div class="summary-line"><span>Materiales (materia prima + logística + estadía)</span><span class="mono">${fmt(materialesARS)}</span></div>
@@ -3021,16 +3053,20 @@ function recomputeBuildTotals(){
     <div class="summary-line"><span>+ Beneficio (${benefPct}%)</span><span class="mono">${fmt(beneficioARS)}</span></div>
     <div class="summary-line sub"><span>Débito/crédito</span><span class="mono">${fmt(impDebCred)}</span></div>
     <div class="summary-line sub"><span>IIBB</span><span class="mono">${fmt(impIIBB)}</span></div>
+    ${impGanancias>0?`<div class="summary-line sub"><span>Ganancias (${ganPctPres}%, para que a repartir quede el beneficio)</span><span class="mono">${fmt(impGanancias)}</span></div>`:''}
     <div class="summary-line"><span>+ Impuestos</span><span class="mono">${fmt(impuestosARS)}</span></div>
     <div class="summary-line divider total"><span>Subtotal presupuesto</span><span class="mono">${fmt(subtotalPresupuesto)}${usd(subtotalPresupuesto)}</span></div>
-    <div class="summary-line desc-line"><span><b>− Descuento (${(+document.getElementById('pb-descuento').value||0)}% sobre el subtotal sin IVA)</b>${descuentoARS>0?`<br><span class="desc-nota">Sale de la ganancia: el beneficio baja de ${fmt(beneficioARS)} a <b>${fmt(gananciaNeta)}</b></span>`:''}</span><span class="mono"><b>${descuentoARS>0?'− ':''}${fmt(descuentoARS)}</b></span></div>
+    <div class="summary-line desc-line"><span><b>− Descuento (${(+document.getElementById('pb-descuento').value||0)}% sobre el subtotal sin IVA)</b>${descuentoARS>0?`<br><span class="desc-nota">Sale de la ganancia: lo que queda a repartir baja de ${fmt(gananciaSinDescuento)} a <b>${fmt(gananciaNeta)}</b></span>`:''}</span><span class="mono"><b>${descuentoARS>0?'− ':''}${fmt(descuentoARS)}</b></span></div>
     <div class="summary-line total"><span>Subtotal previo de comisiones</span><span class="mono">${fmt(subtotalPrevioComisiones)}</span></div>
     <div class="summary-line sub"><span>+ ${comisionLabel}</span><span class="mono">${fmt(comisionVendedor)}</span></div>
     <div class="summary-line total"><span>Presupuesto sin IVA</span><span class="mono">${fmt(presupuestoSinIva)}</span></div>
     <div class="summary-line sub"><span>+ IVA</span><span class="mono">${fmt(ivaARS)}</span></div>
     <div class="summary-line grand"><span>Presupuesto con IVA — lo que se factura</span><span class="mono">${fmt(totalConIva)}</span></div>
     <div class="summary-line divider" style="margin-top:16px;"><span>Beneficio</span><span class="mono">${fmt(beneficioARS)}</span></div>
+    ${impGanancias>0?`<div class="summary-line"><span>+ Ganancias incluido en el precio</span><span class="mono">${fmt(impGanancias)}</span></div>`:''}
     <div class="summary-line"><span><b>− Descuento</b></span><span class="mono"><b>${descuentoARS>0?'− ':''}${fmt(descuentoARS)}</b></span></div>
+    ${impGanancias>0||tGan>0?`<div class="summary-line"><span>Ganancia antes de Ganancias</span><span class="mono">${fmt(gananciaAntesGanancias)}</span></div>
+    <div class="summary-line"><span>− Impuesto a las ganancias (${ganPctPres}%)</span><span class="mono">− ${fmt(gananciasEst)}</span></div>`:''}
     <div class="summary-line total"><span><b>Ganancia neta a repartir</b> (sin restar comisión)</span><span class="mono"><b>${fmt(gananciaNeta)}</b></span></div>
     <div class="summary-line sub"><span>${socio1Nombre} (${socio1Pct}%)</span><span class="mono">${fmt(socio1Monto)}</span></div>
     <div class="summary-line sub"><span>${socio2Nombre} (${socio2Pct}%)</span><span class="mono">${fmt(socio2Monto)}</span></div>
@@ -3054,10 +3090,14 @@ function savePresupuesto(){
     vendedorModo: document.getElementById('pb-vendedor-modo').value, vendedorPct: +document.getElementById('pb-vendedor-pct').value||0, vendedorMonto: +document.getElementById('pb-vendedor-monto').value||0,
     socio1Nombre: document.getElementById('pb-socio1-nombre').value.trim()||'Socio 1', socio1Pct: +document.getElementById('pb-socio1-pct').value||0,
     socio2Nombre: document.getElementById('pb-socio2-nombre').value.trim()||'Socio 2', socio2Pct: +document.getElementById('pb-socio2-pct').value||0,
+    gananciasPct: c.ganPctPres,
   };
+  if(buildState.clientePres) detalle.clientePres = JSON.parse(JSON.stringify(buildState.clientePres));
+  if(buildState.remito) detalle.remito = buildState.remito;
   const presupuesto = { materiaPrima: c.mpTotal, manoObra: c.manoObraARS, logistica: c.logTotal, estadia: c.estTotal };
   const presupuestoResumen = { costos:c.costosARS, beneficio:c.beneficioARS, impuestos:c.impuestosARS, subtotalPresupuesto:c.subtotalPresupuesto, descuento:c.descuentoARS,
     subtotalPrevioComisiones:c.subtotalPrevioComisiones, comisionVendedor:c.comisionVendedor, presupuestoSinIva:c.presupuestoSinIva, iva:c.ivaARS, totalConIva:c.totalConIva,
+    ganancias:c.impGanancias, gananciaAntesGanancias:c.gananciaAntesGanancias, gananciasEst:c.gananciasEst,
     gananciaNeta:c.gananciaNeta, socio1Monto:c.socio1Monto, socio2Monto:c.socio2Monto, aqMonto:c.aqMonto };
 
   if(buildState.editingObraId){
@@ -4713,6 +4753,8 @@ function openModalConfigEmpresa(){
       <div class="field"><label>E-mail</label><input id="f-emp-mail" type="email" placeholder="compras@aislacionesquilmes.com.ar" value="${e.email}"></div>
       <div class="field"><label>Dirección</label><input id="f-emp-direccion" placeholder="Calle y número" value="${e.direccion}"></div>
       <div class="field"><label>Localidad</label><input id="f-emp-localidad" placeholder="Ciudad, Provincia" value="${e.localidad}"></div>
+      <div class="field"><label>Ingresos Brutos (Nº)</label><input id="f-emp-iibb" placeholder="30717689522" value="${escAttr(e.ingBrutos||'')}"></div>
+      <div class="field"><label>Inicio de actividades</label><input id="f-emp-inicio" placeholder="01/09/2022" value="${escAttr(e.inicioActividades||'')}"></div>
       <div class="field span2"><label>Condiciones generales de la orden de compra</label><textarea id="f-emp-condiciones" placeholder="Una condición por línea" style="min-height:110px;">${e.condicionesGenerales}</textarea></div>
       <div class="field span2"><label>Logo (aparece en la OC impresa)</label>
         <input id="f-emp-logo" type="file" accept="image/*" onchange="previewEmpLogo(event)">
@@ -4737,6 +4779,8 @@ function submitConfigEmpresa(){
   e.email = document.getElementById('f-emp-mail').value.trim();
   e.direccion = document.getElementById('f-emp-direccion').value.trim();
   e.localidad = document.getElementById('f-emp-localidad').value.trim();
+  e.ingBrutos = document.getElementById('f-emp-iibb').value.trim();
+  e.inicioActividades = document.getElementById('f-emp-inicio').value.trim();
   e.condicionesGenerales = document.getElementById('f-emp-condiciones').value;
   const logoFile = document.getElementById('f-emp-logo').files[0];
   marcarEditadoDatosEmpresa();
@@ -4747,6 +4791,299 @@ function submitConfigEmpresa(){
   } else {
     closeModal(); renderAll();
   }
+}
+// ============================================================
+// PRESUPUESTO PARA EL CLIENTE y REMITO DE FINALIZACIÓN
+// El armador calcula los costos internos; acá se arma lo que ve el
+// cliente: solo los ítems (con el nombre que elija el dueño) y precios
+// que suman exacto el presupuesto sin IVA — logística, estadía, mano de
+// obra, beneficio, impuestos y comisión quedan repartidos adentro.
+// Se guarda dentro de presupuestoDetalle (clientePres / remito), así que no
+// necesita columnas nuevas.
+// ============================================================
+const pcState = { modo:null, obraId:null, datos:null };
+const numDoc = (n)=> (+n||0).toLocaleString('es-AR',{minimumFractionDigits:2, maximumFractionDigits:2});
+function pcObra(){ return pcState.obraId ? getObra(pcState.obraId) : null; }
+// Totales del presupuesto según de dónde se abrió (armador sin guardar u obra).
+function pcTotales(){
+  if(pcState.modo==='build'){
+    recomputeBuildTotals();
+    const c = buildState.computed;
+    return { sinIva:c.presupuestoSinIva||0, ivaPct:+document.getElementById('pb-iva').value||0, descPct:+document.getElementById('pb-descuento').value||0,
+      code:document.getElementById('pb-code').value.trim(), cliente:document.getElementById('pb-cliente').value.trim(),
+      estado: pcObra() ? pcObra().estado : 'borrador', cotizacion:+document.getElementById('pb-cotizacion').value||0 };
+  }
+  const o = pcObra(); const pr = o.presupuestoResumen||{}; const pd = o.presupuestoDetalle||{};
+  return { sinIva:pr.presupuestoSinIva||0, ivaPct:pd.ivaPct??21, descPct:pd.descuentoPct||0, code:o.code, cliente:o.cliente, estado:o.estado, cotizacion:+pd.cotizacion||0 };
+}
+function pcEsBorrador(estado){ return !['aceptado','en curso','finalizada'].includes(estado); }
+// Lo último cargado en otra obra, para no tipear de cero.
+function pcUltimoDe(fn, excluirId){
+  const obras = state.obras.filter(o=>o.id!==excluirId && o.presupuestoDetalle && o.presupuestoDetalle.clientePres)
+    .sort((a,b)=> String(b.presupuestoDetalle.clientePres.fecha||'').localeCompare(String(a.presupuestoDetalle.clientePres.fecha||'')));
+  for(const o of obras){ const v = fn(o.presupuestoDetalle.clientePres, o); if(v) return v; }
+  return null;
+}
+function pcNuevo(mpItems, t){
+  const items = (mpItems||[]).filter(i=>String(i.detalle||'').trim() && (+i.cantidad||0)>0)
+    .map(i=>({id:newId('ic'), articulo:'Aislaciones Térmicas', descripcion:String(i.detalle).trim(), cantidad:+i.cantidad||0, ref:+i.unitario||0}));
+  if(!items.length) items.push({id:newId('ic'), articulo:'Aislaciones Térmicas', descripcion:'', cantidad:1, ref:0});
+  const normCli = normTexto(t.cliente||'');
+  const cliente = pcUltimoDe((cp,o)=> normCli && normTexto(o.cliente||'')===normCli && cp.cliente && cp.cliente.domicilio ? {...cp.cliente} : null, pcState.obraId)
+    || {razon:t.cliente||'', domicilio:'', cuit:'', condIva:'Responsable Inscripto'};
+  if(!cliente.razon) cliente.razon = t.cliente||'';
+  const hoy = today();
+  return { numero:t.code||'', fecha:hoy, fechaVto:addDays(hoy,7), moneda:'Pesos Argentinos', cliente, items,
+    observaciones: pcUltimoDe(cp=>cp.observaciones||null, pcState.obraId) || '' };
+}
+// Precios: cada renglón pesa según su precio de referencia × cantidad y se
+// escala con un mismo factor para que la suma dé el presupuesto sin IVA.
+// Si hay descuento, se muestra como % Dto. (el precio es antes del descuento).
+function pcLineas(datos, t){
+  const items = datos.items.filter(i=>(+i.cantidad||0)>0);
+  const pesos = items.map(i=> (+i.ref||0)*(+i.cantidad||0));
+  const sumaPesos = pesos.reduce((a,b)=>a+b,0);
+  const d = Math.min(99, Math.max(0, t.descPct||0))/100;
+  const factor = (t.sinIva>0 && sumaPesos>0) ? t.sinIva/sumaPesos : 1;
+  const lineas = items.map((i,k)=>{
+    const importeObjetivo = pesos[k]*factor;
+    const precio = r2(importeObjetivo/((+i.cantidad)*(1-d)));
+    const importe = r2(precio*(+i.cantidad)*(1-d));
+    return {...i, precio, importe};
+  });
+  const bruto = r2(lineas.reduce((a,l)=>a+l.importe,0));
+  const impuestos = r2(bruto*(t.ivaPct||0)/100);
+  return { lineas, bruto, impuestos, total:r2(bruto+impuestos), descPct:t.descPct||0, sinPesos: sumaPesos<=0, factor };
+}
+function openPresupuestoCliente(origen){
+  if(origen==='build'){
+    pcState.modo='build'; pcState.obraId = buildState.editingObraId || null;
+    if(!buildState.clientePres) buildState.clientePres = pcNuevo(buildState.mpItems, pcTotales());
+    pcState.datos = buildState.clientePres;
+  } else {
+    const o = getObra(origen); if(!o) return;
+    pcState.modo='obra'; pcState.obraId=o.id;
+    const pd = o.presupuestoDetalle || {};
+    pcState.datos = pd.clientePres ? JSON.parse(JSON.stringify(pd.clientePres)) : pcNuevo(pd.mpItems, pcTotales());
+  }
+  showView('prescliente');
+  renderPresupuestoCliente();
+  window.scrollTo(0,0);
+}
+function pcSet(campo, valor){ const d = pcState.datos; if(campo.startsWith('cliente.')) d.cliente[campo.slice(8)] = valor; else d[campo] = valor; pcActualizarTotales(); }
+function pcSetItem(id, campo, valor){ const it = pcState.datos.items.find(i=>i.id===id); if(!it) return; it[campo] = ['cantidad','ref'].includes(campo) ? (+valor||0) : valor; pcActualizarTotales(); }
+function pcAgregarItem(){ pcState.datos.items.push({id:newId('ic'), articulo:'Aislaciones Térmicas', descripcion:'', cantidad:1, ref:0}); renderPresupuestoCliente(); }
+function pcQuitarItem(id){ pcState.datos.items = pcState.datos.items.filter(i=>i.id!==id); renderPresupuestoCliente(); }
+function pcMover(id, dir){ const a = pcState.datos.items; const k = a.findIndex(i=>i.id===id); const j = k+dir; if(k<0||j<0||j>=a.length) return; [a[k],a[j]]=[a[j],a[k]]; renderPresupuestoCliente(); }
+function pcCopiarMateriales(){
+  if(!confirm('¿Reemplazar los ítems por los materiales del armador? Se pierden los nombres que hayas cambiado.')) return;
+  const mp = pcState.modo==='build' ? buildState.mpItems : ((pcObra().presupuestoDetalle||{}).mpItems||[]);
+  pcState.datos.items = pcNuevo(mp, pcTotales()).items; renderPresupuestoCliente();
+}
+function pcActualizarTotales(){
+  const t = pcTotales(); const r = pcLineas(pcState.datos, t);
+  r.lineas.forEach(l=>{ const el = document.getElementById('pc-imp-'+l.id); if(el) el.innerHTML = `<div class="mono">${fmt(l.precio)}</div><div class="mono" style="font-weight:600;">${fmt(l.importe)}</div>`; });
+  pcState.datos.items.filter(i=>!(+i.cantidad>0)).forEach(i=>{ const el = document.getElementById('pc-imp-'+i.id); if(el) el.innerHTML = '<span class="muted">Sin cantidad, no sale</span>'; });
+  const box = document.getElementById('pc-totales');
+  if(box) box.innerHTML = `
+    <div class="summary-line"><span>Bruto (sin IVA)</span><span class="mono">${fmt(r.bruto)}</span></div>
+    <div class="summary-line sub"><span>Impuestos (IVA ${t.ivaPct}%)</span><span class="mono">${fmt(r.impuestos)}</span></div>
+    <div class="summary-line grand"><span>Total</span><span class="mono">${fmt(r.total)}</span></div>
+    ${t.sinIva>0 && Math.abs(r.bruto - t.sinIva) > 1 ? `<div class="pc-aviso">El presupuesto sin IVA es ${fmt(t.sinIva)}; la diferencia es por el redondeo de los precios a centavos.</div>`:''}
+    ${t.sinIva<=0 ? `<div class="pc-aviso">Esta obra no tiene presupuesto calculado: los precios son los que cargues como referencia.</div>`
+      : r.sinPesos ? `<div class="pc-aviso">Cargá un precio de referencia en algún ítem para poder repartir el total.</div>`:''}`;
+}
+function renderPresupuestoCliente(){
+  const d = pcState.datos, t = pcTotales();
+  const volver = pcState.modo==='build' ? `showView('presupuesto')` : `goToObra('${pcState.obraId}')`;
+  const filas = d.items.map((i,k)=>`<tr>
+      <td><input class="cell-input" value="${escAttr(i.articulo)}" oninput="pcSetItem('${i.id}','articulo',this.value)"></td>
+      <td><textarea class="cell-input" oninput="pcSetItem('${i.id}','descripcion',this.value)">${escHtml(i.descripcion)}</textarea></td>
+      <td class="num"><input class="cell-input mono-in" type="number" step="0.01" value="${i.cantidad}" oninput="pcSetItem('${i.id}','cantidad',this.value)"></td>
+      <td class="num"><input class="cell-input mono-in" type="number" step="0.01" value="${i.ref}" oninput="pcSetItem('${i.id}','ref',this.value)"></td>
+      <td class="num" id="pc-imp-${i.id}"></td>
+      <td style="white-space:nowrap;"><button class="btn btn-ghost btn-sm" title="Subir" onclick="pcMover('${i.id}',-1)" ${k===0?'disabled':''}>↑</button><button class="btn btn-ghost btn-sm" title="Bajar" onclick="pcMover('${i.id}',1)" ${k===d.items.length-1?'disabled':''}>↓</button><button class="btn btn-ghost btn-sm" style="color:var(--bad);" title="Quitar" onclick="pcQuitarItem('${i.id}')">✕</button></td>
+    </tr>`).join('');
+  document.getElementById('pc-body').innerHTML = `
+    <div class="topbar"><div><h1>Presupuesto para el cliente</h1>
+      <div class="muted" style="margin-top:4px;">Obra ${escHtml(t.code||'(sin código)')} · ${escHtml(t.cliente||'')} · ${pcEsBorrador(t.estado)?'<b>Borrador</b> (sale con la marca BORRADOR hasta que se acepte el presupuesto)':'Aprobado'}</div></div>
+      <div class="topbar-actions"><button class="btn btn-ghost" onclick="${volver}">← Volver</button><button class="btn btn-dark" onclick="imprimirPresupuestoCliente()">⬇ Descargar PDF</button>${pcState.modo==='obra'?`<button class="btn btn-primary" onclick="pcGuardar()">Guardar</button>`:''}</div></div>
+    ${pcState.modo==='build'?`<div class="pc-aviso">Se guarda junto con el presupuesto (botón "Guardar presupuesto" del armador).</div>`:''}
+    <div class="section-title"><h2>Datos del presupuesto y del cliente</h2></div>
+    <div class="card"><div class="form-grid">
+      <div class="field"><label>Número</label><input id="pc-numero" value="${escAttr(d.numero)}" oninput="pcSet('numero',this.value)"></div>
+      <div class="field"><label>Fecha</label><input id="pc-fecha" type="date" value="${escAttr(d.fecha)}" oninput="pcSet('fecha',this.value)"></div>
+      <div class="field"><label>Fecha de vencimiento</label><input id="pc-vto" type="date" value="${escAttr(d.fechaVto)}" oninput="pcSet('fechaVto',this.value)"></div>
+      <div class="field"><label>Moneda</label><input id="pc-moneda" value="${escAttr(d.moneda)}" oninput="pcSet('moneda',this.value)"></div>
+      <div class="field span2"><label>Sr.(es) — razón social del cliente</label><input id="pc-razon" value="${escAttr(d.cliente.razon)}" oninput="pcSet('cliente.razon',this.value)"></div>
+      <div class="field span2"><label>Domicilio</label><input id="pc-domicilio" value="${escAttr(d.cliente.domicilio)}" oninput="pcSet('cliente.domicilio',this.value)"></div>
+      <div class="field"><label>CUIT</label><input id="pc-cuit" value="${escAttr(d.cliente.cuit)}" oninput="pcSet('cliente.cuit',this.value)"></div>
+      <div class="field"><label>Condición de IVA</label><input id="pc-condiva" list="pc-condiva-list" value="${escAttr(d.cliente.condIva)}" oninput="pcSet('cliente.condIva',this.value)">
+        <datalist id="pc-condiva-list"><option>Responsable Inscripto</option><option>Monotributista</option><option>Exento</option><option>Consumidor Final</option></datalist></div>
+    </div></div>
+    <div class="section-title"><h2>Ítems que ve el cliente</h2><span class="hint">Cambiá los nombres, agregá o sacá renglones. El precio de referencia solo sirve para repartir el total: el precio final se calcula solo.</span></div>
+    <div class="card card-table">
+      <table class="pc-tabla"><thead><tr><th style="width:18%;">Artículo</th><th>Descripción (observaciones)</th><th class="num" style="width:10%;">Cantidad</th><th class="num" style="width:13%;">Precio de referencia</th><th class="num" style="width:15%;">Precio / Importe final</th><th style="width:110px;"></th></tr></thead>
+      <tbody>${filas}</tbody></table>
+      <div style="padding:12px;display:flex;gap:8px;flex-wrap:wrap;"><button class="btn btn-ghost btn-sm" onclick="pcAgregarItem()">+ Agregar renglón</button><button class="btn btn-ghost btn-sm" onclick="pcCopiarMateriales()">Copiar de nuevo los materiales del armador</button></div>
+    </div>
+    <div class="card" id="pc-totales" style="margin-top:12px;"></div>
+    <div class="section-title"><h2>Observaciones y condiciones</h2><span class="hint">Texto libre que sale al pie (apertura, aclaraciones, condiciones generales…)</span></div>
+    <div class="card"><textarea id="pc-observaciones" class="cell-input pc-obs" oninput="pcSet('observaciones',this.value)">${escHtml(d.observaciones)}</textarea></div>
+    <div class="modal-actions"><button class="btn btn-ghost" onclick="${volver}">← Volver</button><button class="btn btn-dark" onclick="imprimirPresupuestoCliente()">⬇ Descargar PDF</button>${pcState.modo==='obra'?`<button class="btn btn-primary" onclick="pcGuardar()">Guardar</button>`:''}</div>`;
+  pcActualizarTotales();
+}
+function pcGuardar(){
+  const o = pcObra(); if(!o) return;
+  o.presupuestoDetalle = {...(o.presupuestoDetalle||{}), clientePres: JSON.parse(JSON.stringify(pcState.datos))};
+  marcarEditadoObra(o.id,'presupuestoDetalle');
+  renderAll();
+  toast('Presupuesto para el cliente guardado');
+}
+const DOC_CLIENTE_CSS = `
+  body{font-family:Arial,Helvetica,sans-serif;color:#111;font-size:11.5px;margin:26px 30px;}
+  .dc-head{display:flex;justify-content:space-between;gap:24px;}
+  .dc-emp img{max-height:70px;max-width:240px;display:block;margin-bottom:12px;}
+  .dc-emp .nom{font-weight:700;font-size:15px;margin:6px 0 10px;}
+  .dc-emp .ri{float:right;margin-left:18px;}
+  .dc-tipo{min-width:250px;}
+  .dc-tipo h1{font-size:18px;letter-spacing:.5px;margin:6px 0 12px;}
+  .dc-tipo table td{padding:1px 10px 1px 0;font-size:11.5px;} .dc-tipo table td:first-child{font-weight:700;}
+  .dc-sep{border-top:1.5px solid #222;margin:12px 0 8px;}
+  .dc-cli{display:grid;grid-template-columns:auto 1fr auto auto;gap:6px 14px;align-items:start;}
+  .dc-cli b{white-space:nowrap;}
+  .dc-items{width:100%;border-collapse:collapse;margin-top:10px;}
+  .dc-items th{background:#EAF4FB;border-top:1px solid #9CC9E6;border-bottom:1px solid #9CC9E6;padding:5px 6px;text-align:left;font-size:11px;}
+  .dc-items td{padding:6px;border-bottom:1px solid #ddd;vertical-align:top;}
+  .dc-items .n{text-align:right;white-space:nowrap;} .dc-items .c{text-align:center;}
+  .dc-tot{display:flex;justify-content:space-between;background:#EAF4FB;border:1px solid #9CC9E6;border-radius:4px;padding:6px 10px;margin-top:14px;font-size:11.5px;}
+  .dc-obs{margin-top:18px;white-space:pre-wrap;line-height:1.45;font-size:11.5px;}
+  .dc-marca{position:fixed;top:40%;left:0;right:0;text-align:center;font-size:110px;font-weight:800;color:rgba(200,30,30,.13);transform:rotate(-28deg);pointer-events:none;z-index:9;}
+  .dc-firma{display:flex;justify-content:flex-end;gap:60px;margin-top:70px;} .dc-firma div{border-top:1px solid #222;width:200px;text-align:center;padding-top:4px;}
+  .dc-x{border:1.5px solid #222;font-size:30px;font-weight:700;width:46px;height:46px;display:flex;align-items:center;justify-content:center;margin:0 auto;}
+  .dc-nv{font-size:9.5px;text-align:center;margin-top:3px;}
+  @page{margin:12mm;}
+`;
+function docClienteHeader(tipo, filas, centro){
+  const e = state.datosEmpresa;
+  const dir = [e.direccion, e.localidad].filter(Boolean).join(', ');
+  return `<div class="dc-head">
+    <div class="dc-emp" style="flex:1;">
+      ${e.logoDataUrl?`<img src="${e.logoDataUrl}" alt="Logo">`:''}
+      <div class="nom">${escHtml(e.nombre||'')}</div>
+      ${e.condicionImpositiva?`<div class="ri">${escHtml(e.condicionImpositiva)}</div>`:''}
+      ${dir?`<div>${escHtml(dir)}</div>`:''}
+    </div>
+    ${centro?`<div style="padding-top:6px;">${centro}</div>`:''}
+    <div class="dc-tipo"><h1>${tipo}</h1><table>${filas.filter(f=>f && f[1]).map(f=>`<tr><td>${f[0]}</td><td>${escHtml(f[1])}</td></tr>`).join('')}</table></div>
+  </div>`;
+}
+function docClienteDatos(cli){
+  return `<div class="dc-sep"></div><div class="dc-cli">
+    <b>Sr. (es):</b><div>${escHtml(cli.razon||'')}</div><b>CUIT:</b><div>${escHtml(cli.cuit||'')}</div>
+    <b>Domicilio:</b><div>${escHtml(cli.domicilio||'')}</div><b>Cond. IVA:</b><div>${escHtml(cli.condIva||'')}</div>
+  </div><div class="dc-sep"></div>`;
+}
+function imprimirPresupuestoCliente(){
+  const d = pcState.datos, t = pcTotales(), e = state.datosEmpresa;
+  const r = pcLineas(d, t);
+  if(!r.lineas.length){ alert('Agregá al menos un ítem con cantidad.'); return; }
+  const conDto = r.descPct>0;
+  const borrador = pcEsBorrador(t.estado);
+  const filas = r.lineas.map(l=>`<tr><td></td><td>${escHtml(l.articulo)}</td><td>${escHtml(l.descripcion).replace(/\n/g,'<br>')}</td>
+    <td class="n">${numDoc(l.cantidad)}</td><td class="n">${numDoc(l.precio)}</td>${conDto?`<td class="n">${numDoc(r.descPct)}</td>`:''}<td class="n">${numDoc(l.importe)}</td></tr>`).join('');
+  const body = `${borrador?'<div class="dc-marca">BORRADOR</div>':''}
+    ${docClienteHeader('PRESUPUESTO', [['Número:', d.numero], ['Fecha:', fmtFecha(d.fecha)], ['CUIT:', e.cuit], ['Ing. Brutos:', e.ingBrutos], ['Inicio Act.:', e.inicioActividades]])}
+    ${docClienteDatos(d.cliente)}
+    <div class="dc-cli" style="grid-template-columns:auto 1fr auto auto;"><b>Moneda:</b><div>${escHtml(d.moneda||'')}</div><b>Fecha Vto.:</b><div>${fmtFecha(d.fechaVto)}</div></div>
+    <table class="dc-items"><thead><tr><th style="width:5%;">Cód.</th><th style="width:17%;">Artículo</th><th class="c">Observaciones</th><th class="n">Cantidad</th><th class="n">Precio</th>${conDto?'<th class="n">% Dto.</th>':''}<th class="n">Importe</th></tr></thead><tbody>${filas}</tbody></table>
+    <div class="dc-tot"><span><b>Bruto:</b> ${numDoc(r.bruto)}</span><span><b>Impuestos:</b> ${numDoc(r.impuestos)}</span><span><b>Total:</b> ${numDoc(r.total)}</span></div>
+    ${String(d.observaciones||'').trim()?`<div class="dc-obs">Observaciones:\n${escHtml(d.observaciones)}</div>`:''}`;
+  abrirVentanaDocCliente(`Presupuesto ${d.numero||''}${borrador?' (borrador)':''}`, body);
+}
+function abrirVentanaDocCliente(titulo, body){
+  const win = window.open('', '_blank');
+  if(!win){ alert('El navegador bloqueó la ventana emergente. Habilitá los pop-ups para descargar el PDF.'); return; }
+  win.document.write(`<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"><title>${escHtml(titulo)}</title><style>${DOC_CLIENTE_CSS}</style></head><body>${body}<script>window.onload=function(){ window.print(); };<\/script></body></html>`);
+  win.document.close();
+}
+// ---- Remito de finalización ----
+function remitoSiguienteNumero(excluirObraId){
+  const nums = state.obras.filter(o=>o.id!==excluirObraId).map(o=>o.presupuestoDetalle && o.presupuestoDetalle.remito && o.presupuestoDetalle.remito.numero).filter(Boolean);
+  let mejor = null, mejorN = -1;
+  nums.forEach(n=>{ const m = String(n).match(/(\d+)\s*$/); if(m && +m[1]>mejorN){ mejorN=+m[1]; mejor=String(n); } });
+  if(!mejor) return '';
+  const m = mejor.match(/(\d+)\s*$/);
+  return mejor.slice(0, m.index) + String(mejorN+1).padStart(m[1].length,'0');
+}
+function openModalRemito(obraId){
+  const o = getObra(obraId); if(!o) return;
+  const pd = o.presupuestoDetalle || {};
+  const cp = pd.clientePres;
+  const prev = pd.remito;
+  const items = prev ? prev.items : (cp && cp.items.length ? cp.items.filter(i=>+i.cantidad>0).map(i=>({articulo:i.articulo, descripcion:i.descripcion, cantidad:i.cantidad}))
+    : [{articulo:'Aislaciones Térmicas', descripcion:'FINALIZACIÓN DE SERVICIOS DE AISLACIONES TÉRMICAS', cantidad:1}]);
+  const cli = prev ? prev.cliente : (cp ? {...cp.cliente} : {razon:o.cliente||'', domicilio:'', cuit:'', condIva:'Responsable Inscripto'});
+  const r = prev || { numero: remitoSiguienteNumero(o.id), fecha: today(), po:'',
+    observaciones: `FINALIZACIÓN DE SERVICIOS DE AISLACIONES TÉRMICAS SEGÚN:\nPRESUPUESTO: ${cp && cp.numero ? cp.numero : o.code}` };
+  remitoItemsTmp = items.map(i=>({...i, id:newId('ri')}));
+  modalEl.innerHTML = `<h3>Remito de finalización</h3><div class="modal-sub">Obra <b>${escHtml(o.code)}</b> · sale sin precios, con "Recibí conforme" para la firma del cliente.</div>
+    <div class="form-grid">
+      <div class="field"><label>Número de remito</label><input id="rm-numero" placeholder="X-0001-00000564" value="${escAttr(r.numero)}">${r.numero?'':'<div class="muted" style="font-size:11.5px;">El primero cargalo a mano siguiendo la numeración de Xubio; después se propone solo.</div>'}</div>
+      <div class="field"><label>Fecha</label><input id="rm-fecha" type="date" value="${escAttr(r.fecha)}"></div>
+      <div class="field span2"><label>Sr.(es)</label><input id="rm-razon" value="${escAttr(cli.razon)}"></div>
+      <div class="field span2"><label>Domicilio</label><input id="rm-domicilio" value="${escAttr(cli.domicilio)}"></div>
+      <div class="field"><label>CUIT</label><input id="rm-cuit" value="${escAttr(cli.cuit)}"></div>
+      <div class="field"><label>Condición de IVA</label><input id="rm-condiva" value="${escAttr(cli.condIva)}"></div>
+      <div class="field span2"><label>Purchase order / OC del cliente</label><input id="rm-po" value="${escAttr(r.po||'')}"></div>
+      <div class="field span2"><label>Observaciones</label><textarea id="rm-obs" style="min-height:80px;">${escHtml(r.observaciones||'')}</textarea></div>
+    </div>
+    <div class="section-title" style="margin-top:6px;"><h2 style="font-size:14px;">Ítems (sin precios)</h2></div>
+    <div id="rm-items"></div>
+    <button class="btn btn-ghost btn-sm" onclick="remitoAgregarItem()">+ Agregar renglón</button>
+    <div class="modal-actions"><button class="btn btn-ghost" onclick="closeModal()">Cancelar</button><button class="btn btn-dark" onclick="submitRemito('${o.id}', true)">Guardar y descargar PDF</button><button class="btn btn-primary" onclick="submitRemito('${o.id}', false)">Guardar</button></div>`;
+  overlay.classList.add('open');
+  renderRemitoItems();
+}
+let remitoItemsTmp = [];
+function renderRemitoItems(){
+  const box = document.getElementById('rm-items'); if(!box) return;
+  box.innerHTML = `<table class="pc-tabla" style="width:100%;"><thead><tr><th>Artículo</th><th>Descripción</th><th class="num" style="width:90px;">Cantidad</th><th></th></tr></thead><tbody>${remitoItemsTmp.map(i=>`<tr>
+    <td><input class="cell-input" value="${escAttr(i.articulo)}" oninput="remitoSetItem('${i.id}','articulo',this.value)"></td>
+    <td><textarea class="cell-input" oninput="remitoSetItem('${i.id}','descripcion',this.value)">${escHtml(i.descripcion)}</textarea></td>
+    <td><input class="cell-input mono-in" type="number" step="0.01" value="${i.cantidad}" oninput="remitoSetItem('${i.id}','cantidad',this.value)"></td>
+    <td><button class="btn btn-ghost btn-sm" style="color:var(--bad);" onclick="remitoQuitarItem('${i.id}')">✕</button></td></tr>`).join('')}</tbody></table>`;
+}
+function remitoSetItem(id, campo, v){ const it = remitoItemsTmp.find(i=>i.id===id); if(it) it[campo] = campo==='cantidad' ? (+v||0) : v; }
+function remitoAgregarItem(){ remitoItemsTmp.push({id:newId('ri'), articulo:'Aislaciones Térmicas', descripcion:'', cantidad:1}); renderRemitoItems(); }
+function remitoQuitarItem(id){ remitoItemsTmp = remitoItemsTmp.filter(i=>i.id!==id); renderRemitoItems(); }
+function submitRemito(obraId, imprimir){
+  const o = getObra(obraId); if(!o) return;
+  const v = id=>document.getElementById(id).value.trim();
+  const remito = { numero:v('rm-numero'), fecha:document.getElementById('rm-fecha').value||today(), po:v('rm-po'),
+    observaciones:document.getElementById('rm-obs').value,
+    cliente:{razon:v('rm-razon'), domicilio:v('rm-domicilio'), cuit:v('rm-cuit'), condIva:v('rm-condiva')},
+    items: remitoItemsTmp.filter(i=>String(i.articulo||'').trim()||String(i.descripcion||'').trim()).map(({articulo,descripcion,cantidad})=>({articulo,descripcion,cantidad})) };
+  if(!remito.numero){ alert('Cargá el número de remito.'); return; }
+  o.presupuestoDetalle = {...(o.presupuestoDetalle||{}), remito};
+  marcarEditadoObra(o.id,'presupuestoDetalle');
+  closeModal(); renderAll();
+  toast('Remito guardado');
+  if(imprimir) imprimirRemito(o.id);
+}
+function imprimirRemito(obraId){
+  const o = getObra(obraId); const r = o && o.presupuestoDetalle && o.presupuestoDetalle.remito; if(!r) return;
+  const e = state.datosEmpresa;
+  const obs = [r.observaciones, r.po?`PURCHASE ORDER: ${r.po}`:''].filter(s=>String(s||'').trim()).join('\n');
+  const filas = r.items.map(i=>`<tr><td></td><td>${escHtml(i.articulo)}</td><td>${escHtml(i.descripcion).replace(/\n/g,'<br>')}</td><td class="n">${numDoc(i.cantidad)}</td></tr>`).join('');
+  const body = `${docClienteHeader('REMITO', [['Número:', r.numero], ['Fecha:', fmtFecha(r.fecha)], ['CUIT:', e.cuit], ['Ing. Brutos:', e.ingBrutos], ['Inicio Act.:', e.inicioActividades]],
+      `<div class="dc-x">X</div><div class="dc-nv">Documento no válido<br>como factura</div>`)}
+    ${docClienteDatos(r.cliente||{})}
+    <table class="dc-items"><thead><tr><th style="width:6%;">Cód.</th><th style="width:22%;">Artículo</th><th class="c">Observaciones</th><th class="n" style="width:12%;">Cantidad</th></tr></thead><tbody>${filas}</tbody></table>
+    ${obs?`<div class="dc-obs">Observaciones:\n${escHtml(obs)}</div>`:''}
+    <div style="margin-top:50px;font-weight:700;">Recibí conforme</div>
+    <div class="dc-firma"><div>Firma</div><div>Aclaración</div></div>`;
+  abrirVentanaDocCliente(`Remito ${r.numero}`, body);
 }
 // CSS compartido por todos los documentos imprimibles (OC, Pagos,
 // Cobranzas) — una ventana nueva con este layout y window.print(), para que
@@ -7697,7 +8034,7 @@ function repararFondos(){
 // La barra de arriba reemplaza al botón ☰ que flotaba sobre los títulos:
 // queda fija con su propio fondo, muestra en qué sección se está y tiene un
 // buscador que encuentra obras, proveedores, órdenes de compra y personal.
-const NOMBRE_VISTA = {dashboard:'Dashboard', obra:'Obras', jornales:'Jornales', ordenes:'Órdenes de compra', pagos:'Pagos', fima:'FIMA', stock:'Stock', resultados:'Resultados', anual:'Resumen anual', presupuesto:'Presupuesto', mas:'Más'};
+const NOMBRE_VISTA = {dashboard:'Dashboard', obra:'Obras', jornales:'Jornales', ordenes:'Órdenes de compra', pagos:'Pagos', fima:'FIMA', stock:'Stock', resultados:'Resultados', anual:'Resumen anual', presupuesto:'Presupuesto', prescliente:'Presupuesto para cliente', mas:'Más'};
 function actualizarTituloBarra(name){
   const el = document.getElementById('app-topbar-title');
   if(el) el.textContent = NOMBRE_VISTA[name] || '';
@@ -7956,7 +8293,7 @@ function imprimirAnual(){
 // tienen el suyo; el resto (OC, FIMA, Stock, Resultados, Resumen anual) vive
 // dentro de «Más».
 function marcarMenuInferior(name){
-  const clave = name==='presupuesto' ? 'obra' : (['dashboard','obra','jornales','pagos'].includes(name) ? name : 'mas');
+  const clave = (name==='presupuesto'||name==='prescliente') ? 'obra' : (['dashboard','obra','jornales','pagos'].includes(name) ? name : 'mas');
   document.querySelectorAll('.bn-item').forEach(b=>b.classList.toggle('active', b.dataset.bn===clave));
 }
 function irAListaObras(){ showView('obra'); showObraSubview('lista'); window.scrollTo(0,0); }
