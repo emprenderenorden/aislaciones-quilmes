@@ -76,22 +76,23 @@ El dueño confirmó (03/11) que hizo también el redeploy de:
       por día y valores propios de la persona) y `DatosEmpresa`: columna
       `valoresJornalesJSON` (valores generales de jornales).
 
-**Pendiente de redeploy** (cambios ya en `backend-AppsScript.gs`, falta
-pegarlo y crear una nueva versión):
+El dueño confirmó (30/12) que hizo el redeploy de:
 
-- [ ] `obras`: columna `impuestosRealJSON` (IIBB e impuesto a los débitos y
+- [x] `obras`: columna `impuestosRealJSON` (IIBB e impuesto a los débitos y
       créditos editados en la obra real) y `pagos`: columna
       `percepcionesJSON` (percepciones de IVA, IIBB y Ganancias de cada
       factura de compra). Ver "estado de resultados sin IVA" en el registro de abajo.
-- [ ] `DatosEmpresa`: columna `impuestosConfigJSON` (alícuota de Ganancias
+- [x] `DatosEmpresa`: columna `impuestosConfigJSON` (alícuota de Ganancias
       estimado e impuesto a los débitos y créditos de Resultados). Ver
       "Resultados y Resumen anual" en el registro de abajo.
-- [ ] `DatosEmpresa`: columna `saldosViernesJSON` (saldos al iniciar el día
+- [x] `DatosEmpresa`: columna `saldosViernesJSON` (saldos al iniciar el día
       de "Pagos del viernes", por fecha, para que los vea todo el equipo). Ver
       "etapa 1 de la reunión con el dueño" en el registro de abajo.
-- [ ] `DatosEmpresa`: columnas `ingBrutos` e `inicioActividades` (salen en
+- [x] `DatosEmpresa`: columnas `ingBrutos` e `inicioActividades` (salen en
       el presupuesto para el cliente y en el remito). Ver "etapa 2 de la
       reunión con el dueño" en el registro de abajo.
+
+**Pendiente de redeploy:** nada por ahora.
 
 Al volver a desplegar, recordar
 cambiar `SECRET` por la clave real (el repo tiene el placeholder) y hacer
