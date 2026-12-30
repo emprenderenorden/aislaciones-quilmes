@@ -6555,6 +6555,8 @@ function submitPagoCostoFijo(costoFijoId, mes){
   const p = {id:newId('p'), tipo:'fijo', obraId:null, categoria:c.categoria, concepto:c.nombre, cantidad:1, unitario:monto, ivaAplica:false, monto,
     proveedorId:null, numeroFactura:null, numeroOC:null, fechaFactura: fechaPago || cfFechaSugerida(c, mes), formaPago, fechaPago, origenFondo:fondo, pagosRealizados:[],
     costoFijoId: c.id, periodo: mes};
+  const ultimoMes = cfPagosDelConcepto(c.id).map(cfMesDePago).sort().pop() || '';
+  if(mes >= ultimoMes && r2(c.montoMensual||0)!==monto){ c.montoMensual = monto; marcarEditado('costosFijos', c.id); }
   state.pagos.push(p);
   aplicarCompromisoDePago(p, fechaPago, formaPago, fondo);
   closeModal(); renderAll();
@@ -7217,6 +7219,90 @@ function submitIngreso(obraId, editId){
   closeModal(); renderAll(); toast(editId ? 'Cobro actualizado' : `Cobro registrado en ${getObra(obraId)?.code||'la obra'}`);
 }
 
+// Cargar gasto con tipo "Gasto fijo": en vez del detalle libre se elige el
+// costo fijo de la grilla (o se escribe uno nuevo, que se crea al guardar)
+// y el mes al que corresponde. Al elegir uno existente se completan el
+// monto, IVA, proveedor y cuenta del último mes cargado (se pueden
+// cambiar). El gasto queda con costoFijoId + periodo, así cae en su fila y
+// su columna de la grilla. Los fijos automáticos (quincenas de jornales,
+// cargas sociales, adelantos) se siguen editando como siempre.
+const cfEsFijoAutomatico = (p)=> !!p && (esAdelanto(p) || /^(jornales|cargas)-/.test(p.costoFijoId||''));
+const cfBuscarConcepto = (nombre)=> state.costosFijos.find(c=>normTexto(c.nombre)===normTexto(nombre)) || null;
+function cfPagosDelConcepto(id){ return (Object.values(cfAgruparPagos().filas['c|'+id]||{})).flat(); }
+function cfUltimoPago(id, excluirId){
+  return cfPagosDelConcepto(id).filter(p=>p.id!==excluirId).sort((a,b)=>(cfMesDePago(b)+(b.fechaPago||'')).localeCompare(cfMesDePago(a)+(a.fechaPago||'')))[0] || null;
+}
+function cfNombresSugeridos(){
+  const {sueltas} = cfAgruparPagos();
+  const nombres = state.costosFijos.map(c=>c.nombre).concat(Object.values(sueltas).map(x=>x.nombre));
+  return nombres.filter((n,i,a)=>a.findIndex(x=>normTexto(x)===normTexto(n))===i).sort((a,b)=>a.localeCompare(b));
+}
+function cfConceptoInicial(p){
+  if(!p || p.tipo!=='fijo' || cfEsFijoAutomatico(p)) return '';
+  const c = p.costoFijoId && getCostoFijo(p.costoFijoId);
+  return c ? c.nombre : (p.concepto||'');
+}
+function syncCostoFijoUI(){
+  const editId = modalEl.dataset.editId;
+  const editing = editId ? state.pagos.find(x=>x.id===editId) : null;
+  const usa = document.getElementById('f-tipo').value==='fijo' && !cfEsFijoAutomatico(editing);
+  const w = document.getElementById('wrap-cf-concepto'); if(!w) return;
+  w.classList.toggle('hidden', !usa);
+  document.getElementById('wrap-periodo').classList.toggle('hidden', !usa);
+  if(usa) document.getElementById('wrap-detalle').classList.add('hidden');
+  else if(!document.getElementById('f-usostock').checked) document.getElementById('wrap-detalle').classList.remove('hidden');
+}
+function cfPeriodoDesdeFecha(){
+  const per = document.getElementById('f-periodo'), f = document.getElementById('f-fechapago').value;
+  if(per && f && !per.dataset.tocado && !modalEl.dataset.editId) per.value = f.slice(0,7);
+}
+function cfActualizarNota(){
+  const nota = document.getElementById('cf-concepto-nota'); if(!nota) return;
+  const nombre = document.getElementById('f-cf-concepto').value.trim();
+  if(!nombre){ nota.textContent = ''; return; }
+  const c = cfBuscarConcepto(nombre);
+  if(c){
+    const u = cfUltimoPago(c.id, modalEl.dataset.editId);
+    nota.textContent = u ? `Costo fijo de la grilla · último cargado: ${mesLabel(cfMesDePago(u))}, ${fmt(u.monto)}` : `Costo fijo de la grilla · referencia mensual ${fmt(c.montoMensual||0)}`;
+  } else {
+    const {sueltas} = cfAgruparPagos();
+    const previos = Object.values(sueltas).some(x=>normTexto(x.nombre)===normTexto(nombre));
+    nota.textContent = previos ? 'Se agrega a la grilla de Costos fijos (los gastos anteriores con este nombre pasan a su fila).' : 'Costo fijo nuevo: se agrega a la grilla de Costos fijos.';
+  }
+}
+// Al elegir un concepto existente (en un gasto nuevo) se completan los
+// datos del último mes cargado; solo una vez por concepto elegido.
+function onCfConceptoInput(){
+  cfActualizarNota();
+  if(modalEl.dataset.editId) return;
+  const inp = document.getElementById('f-cf-concepto');
+  const nombre = inp.value.trim();
+  const c = cfBuscarConcepto(nombre);
+  let base = null;
+  if(c){
+    const u = cfUltimoPago(c.id);
+    base = u ? {cat:u.categoria, cant:u.cantidad||1, uni:u.unitario, iva:!!u.ivaAplica, prov:u.proveedorId, forma:u.formaPago, fondo:u.origenFondo}
+             : {cat:c.categoria, cant:1, uni:c.montoMensual||0, iva:false, prov:null, forma:c.formaPago, fondo:null};
+  } else {
+    const {filas, sueltas} = cfAgruparPagos();
+    const k = Object.keys(sueltas).find(k=>normTexto(sueltas[k].nombre)===normTexto(nombre));
+    const u = k && Object.values(filas[k]||{}).flat().sort((a,b)=>cfMesDePago(b).localeCompare(cfMesDePago(a)))[0];
+    if(u) base = {cat:u.categoria, cant:u.cantidad||1, uni:u.unitario, iva:!!u.ivaAplica, prov:u.proveedorId, forma:u.formaPago, fondo:u.origenFondo};
+  }
+  if(!base || inp.dataset.prellenado===normTexto(nombre)) return;
+  inp.dataset.prellenado = normTexto(nombre);
+  const cat = document.getElementById('f-cat');
+  if(base.cat && [...cat.options].some(o=>o.value===base.cat)) cat.value = base.cat;
+  document.getElementById('f-cantidad').value = base.cant;
+  document.getElementById('f-unitario').value = r2(+base.uni||0);
+  document.getElementById('f-iva').checked = base.iva;
+  const prov = document.getElementById('f-proveedor');
+  if(base.prov && [...prov.options].some(o=>o.value===base.prov)) prov.value = base.prov;
+  const sal = document.getElementById('f-salida');
+  const v = base.forma==='FIMA' ? 'FIMA|'+(base.fondo||'') : base.forma;
+  if(v && [...sal.options].some(o=>o.value===v)){ sal.value = v; onMedioPagoChange(); }
+  previewCompraMonto();
+}
 function openModalCompra(preselectObraId, editId, preselectTipo){
   const editing = editId ? state.pagos.find(x=>x.id===editId) : null;
   const obraIdActual = editing ? editing.obraId : preselectObraId;
@@ -7233,6 +7319,8 @@ function openModalCompra(preselectObraId, editId, preselectTipo){
       <div class="field checkbox span2 hidden" id="wrap-usostock"><input type="checkbox" id="f-usostock" onchange="onUsoStockChange()" ${editing?'disabled':''}><label>Utilizado de stock (no genera un pago nuevo)</label></div>
       <div class="field span2 hidden" id="wrap-stock-material"><label>Material (de stock)</label>${comboHTML('f-stock-material', opcionesStock(true), null, {placeholder: state.stock.length?'Tipeá para buscar el material…':'No hay materiales en stock', onchange:onStockMaterialChange})}</div>
       <div class="field span2" id="wrap-detalle"><label>Detalle</label><input id="f-concepto" placeholder="Ej: Lana de vidrio 50mm" value="${editing?editing.concepto:''}"></div>
+      <div class="field span2 hidden" id="wrap-cf-concepto"><label>Costo fijo <span class="lbl-sub">(elegí uno de la grilla o escribí uno nuevo)</span></label><input id="f-cf-concepto" placeholder="Ej: Alquiler galpón, Internet, Contador…" value="${escAttr(cfConceptoInicial(editing))}" oninput="comboAbrir(this);onCfConceptoInput()" ${sugerenciasHTML('cf-conceptos', cfNombresSugeridos())}><div class="cf-sub" id="cf-concepto-nota" style="margin-top:4px;"></div></div>
+      <div class="field hidden" id="wrap-periodo"><label>Mes al que corresponde</label><input id="f-periodo" type="month" value="${editing ? (editing.periodo||cfMesDePago(editing)||today().slice(0,7)) : today().slice(0,7)}" oninput="this.dataset.tocado='1'"></div>
       <div class="field" id="wrap-proveedor"><label>Proveedor</label><select id="f-proveedor" onchange="onProveedorSelectChange(this)">${proveedorOptionsHTML(editing?editing.proveedorId:null)}</select></div>
       <div class="field" id="wrap-factura"><label>Nº remito / factura</label><input id="f-factura" placeholder="Ej: 0001-00004521" value="${editing&&editing.numeroFactura?editing.numeroFactura:''}"></div>
       <div class="field span2 hidden" id="wrap-proveedor-nuevo"><label>Nombre del nuevo proveedor</label><input id="f-proveedor-nuevo" placeholder="Nombre"></div>
@@ -7253,13 +7341,15 @@ function openModalCompra(preselectObraId, editId, preselectTipo){
     <div class="section-title" id="wrap-pago-titulo" style="margin:14px 0 6px;"><h2 style="font-size:13px;">¿Cuándo y de dónde se paga?</h2></div>
     <div class="form-grid">
       <div class="field checkbox" id="wrap-sinfecha"><input type="checkbox" id="f-sinfecha" ${(!editing||!editing.fechaPago)?'checked':''} onchange="toggleFechaPago()"><label>Sin fecha de pago todavía</label></div>
-      <div class="field ${(!editing||!editing.fechaPago)?'hidden':''}" id="wrap-fecha"><label>Fecha de pago</label><input id="f-fechapago" type="date" value="${editing&&editing.fechaPago?editing.fechaPago:''}"></div>
+      <div class="field ${(!editing||!editing.fechaPago)?'hidden':''}" id="wrap-fecha"><label>Fecha de pago</label><input id="f-fechapago" type="date" value="${editing&&editing.fechaPago?editing.fechaPago:''}" oninput="cfPeriodoDesdeFecha()"></div>
       ${salidaFieldHtml(medioActual||'A definir', editing?editing.origenFondo:null, {conADefinir:true})}
     </div>
     <div class="modal-preview" style="background:var(--teal-soft);border-radius:10px;padding:12px 14px;margin-top:12px;font-size:13px;color:var(--teal-deep);font-family:'Montserrat',sans-serif;" id="compra-preview">Monto: $ 0</div>
     <div class="modal-actions"><button class="btn btn-ghost" onclick="closeModal()">Cancelar</button><button class="btn btn-primary" onclick="submitCompra('${editId||''}')">${editing?'Guardar cambios':'Cargar gasto'}</button></div>`;
+  modalEl.dataset.editId = editId||'';
   overlay.classList.add('open');
   syncCompraTipoVisibility(); previewCompraMonto(); onMedioPagoChange();
+  if(editing && editing.tipo==='fijo') cfActualizarNota();
 }
 function syncCompraTipoVisibility(){
   const tipo = document.getElementById('f-tipo').value;
@@ -7280,6 +7370,7 @@ function onCategoriaChange(){
   const esMateriales = document.getElementById('f-cat').value==='materiaPrima';
   document.getElementById('wrap-usostock').classList.toggle('hidden', !(isObra && esMateriales));
   if(!(isObra && esMateriales)){ document.getElementById('f-usostock').checked=false; onUsoStockChange(); }
+  syncCostoFijoUI();
 }
 function onUsoStockChange(){
   const usoStock = document.getElementById('f-usostock').checked;
@@ -7354,7 +7445,7 @@ function submitCompra(editId){
     return;
   }
 
-  const concepto = document.getElementById('f-concepto').value.trim() || 'Sin detalle';
+  let concepto = document.getElementById('f-concepto').value.trim() || 'Sin detalle';
   const unitario=+document.getElementById('f-unitario').value||0;
   const ivaAplica = document.getElementById('f-iva').checked;
   // Percepciones (IVA / IIBB) que el proveedor suma en su factura: forman
@@ -7371,6 +7462,39 @@ function submitCompra(editId){
   const sinFecha = document.getElementById('f-sinfecha').checked;
   const fechaPago = sinFecha? null : (document.getElementById('f-fechapago').value || today());
   const fondo = (!sinFecha && formaPago==='FIMA') ? document.getElementById('f-fondo').value : null;
+
+  // Gasto fijo: queda atado a su concepto de la grilla de Costos fijos y al
+  // mes al que corresponde (si el concepto no existe, se crea).
+  const pagoEditado = editId ? state.pagos.find(x=>x.id===editId) : null;
+  const usaConceptoFijo = tipo==='fijo' && !cfEsFijoAutomatico(pagoEditado);
+  let cfVinculo = null;
+  if(usaConceptoFijo){
+    // Si se escribió el detalle antes de pasar a "Gasto fijo", se usa ese.
+    const nombreCf = document.getElementById('f-cf-concepto').value.trim() || document.getElementById('f-concepto').value.trim();
+    if(!nombreCf){ alert('Elegí el costo fijo o escribí uno nuevo.'); return; }
+    const periodo = document.getElementById('f-periodo').value || (fechaPago||today()).slice(0,7);
+    let c = cfBuscarConcepto(nombreCf);
+    if(c){
+      const otros = cfPagosDelConcepto(c.id).filter(p=>p.id!==editId && cfMesDePago(p)===periodo);
+      if(otros.length && !confirm(`"${c.nombre}" ya tiene ${otros.length===1?'un gasto':otros.length+' gastos'} en ${mesLabel(periodo)} (${otros.map(p=>fmt(p.monto)).join(', ')}). ¿Cargar este también?`)) return;
+    }
+    cfVinculo = {nombreCf, periodo, c};
+  }
+
+  if(cfVinculo){
+    let {c, nombreCf, periodo} = cfVinculo;
+    const diaPago = fechaPago ? +fechaPago.slice(8,10) : null;
+    if(!c){
+      c = {id:newId('cf'), nombre:nombreCf, categoria, montoMensual:r2(monto), formaPago: MEDIOS_PAGO.includes(formaPago)?formaPago:'A definir', diaPago: diaPago||1};
+      state.costosFijos.push(c);
+    } else {
+      // La referencia de la grilla pasa a ser el último monto cargado.
+      const ultimoMes = cfPagosDelConcepto(c.id).filter(p=>p.id!==editId).map(cfMesDePago).sort().pop() || '';
+      if(periodo >= ultimoMes){ c.montoMensual = r2(monto); if(diaPago) c.diaPago = diaPago; marcarEditado('costosFijos', c.id); }
+    }
+    concepto = c.nombre;
+    cfVinculo = {costoFijoId:c.id, periodo};
+  }
 
   let pagoIdFactura = editId;
   if(editId){
@@ -7390,13 +7514,15 @@ function submitCompra(editId){
     const fechaCambio = fechaPago!==p.fechaPago || formaPago!==p.formaPago;
     const compromisoDesactualizado = (p.pagosRealizados||[]).some(x=>x.aplicado===false && x.monto!==monto);
     Object.assign(p, {tipo, obraId, categoria, concepto, cantidad, unitario, ivaAplica, percepcionIva, percepcionIibb, percepcionGanancias, monto, proveedorId, numeroFactura, numeroOC, fechaFactura, formaPago, fechaPago});
+    if(cfVinculo) Object.assign(p, cfVinculo);
+    else if(tipo!=='fijo' && p.costoFijoId && !cfEsFijoAutomatico(p)){ delete p.costoFijoId; delete p.periodo; }
     if(fondo) p.origenFondo = fondo;
     marcarEditado('pagos', editId);
     if(!yaHayPagoReal && (fechaCambio || compromisoDesactualizado)) aplicarCompromisoDePago(p, fechaPago, formaPago, fondo);
     if(obraAnteriorId){ const oAnterior=getObra(obraAnteriorId); if(oAnterior) recomputeObraReal(oAnterior); }
     if(tipo==='obra' && obraId && obraId!==obraAnteriorId){ const o=getObra(obraId); if(o) recomputeObraReal(o); }
   } else {
-    const p = {id:newId('p'), tipo, obraId, categoria, concepto, cantidad, unitario, ivaAplica, percepcionIva, percepcionIibb, percepcionGanancias, monto, proveedorId, numeroFactura, numeroOC, fechaFactura, formaPago, fechaPago, origenFondo:fondo, pagosRealizados:[]};
+    const p = {id:newId('p'), tipo, obraId, categoria, concepto, cantidad, unitario, ivaAplica, percepcionIva, percepcionIibb, percepcionGanancias, monto, proveedorId, numeroFactura, numeroOC, fechaFactura, formaPago, fechaPago, origenFondo:fondo, pagosRealizados:[], ...(cfVinculo||{})};
     state.pagos.push(p);
     pagoIdFactura = p.id;
     aplicarCompromisoDePago(p, fechaPago, formaPago, fondo);

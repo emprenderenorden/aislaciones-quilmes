@@ -17,6 +17,7 @@ node sync-tests.js
 node funciones-tests.js   # costos fijos, adelantos, firmas/OP, buscador
 node iva-tests.js         # estado de resultados sin IVA, cuadro de IVA, retenciones/percepciones (X-790)
 node resultados-tests.js  # Resultados del mes y Resumen anual: estado de resultados, flujo, impuestos, indicadores
+node costosfijos-tests.js # costos fijos desde "Cargar gasto": concepto, mes, grilla
 ```
 
 (`nuevo.html` / `viejo.html` son copias generadas — no se commitean.)

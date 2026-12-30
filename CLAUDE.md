@@ -2213,3 +2213,36 @@ principio de `backend-AppsScript.gs`).
     PDF), débito al llegar la fecha, guardado, otra pestaña y revertir;
     presupuesto y remito en la carpeta de la obra (sin duplicar carpeta) y en
     Documentos; obra sin guardar; 390px. Las demás suites siguen pasando.
+- **Cambio (30/12): los costos fijos se cargan desde "Cargar gasto" y caen
+  en la grilla.** El equipo cargaba los costos fijos como gasto (y los veía
+  en Pagos del viernes), pero en la grilla de Costos fijos solo entraban si
+  el detalle coincidía exacto con un concepto; si no, cada variante quedaba
+  en una fila suelta. Ahora, en Cargar gasto con tipo "Gasto fijo":
+  - En vez del detalle libre hay un campo **"Costo fijo"** con buscador: se
+    elige un concepto de la grilla (o el nombre de una fila suelta) o se
+    escribe uno nuevo, que se crea al guardar (`state.costosFijos`, con ese
+    monto, medio y día). Al elegir uno existente se completan monto, IVA,
+    cantidad, proveedor y "Sale de" del **último mes cargado**
+    (`onCfConceptoInput`, `cfUltimoPago`), editables; una nota dice el último
+    monto o que es nuevo (`cfActualizarNota`).
+  - **"Mes al que corresponde"** (`f-periodo`): por defecto el mes de la
+    fecha de pago (`cfPeriodoDesdeFecha`), editable (ej. el alquiler de
+    diciembre pagado el 5 de enero). El gasto queda con `costoFijoId` +
+    `periodo` (mismo `vinculoJSON` que ya guarda el backend — sin redeploy).
+  - Si ese concepto ya tiene un gasto en ese mes, pide confirmación.
+  - La referencia mensual del concepto (gris de los meses que vienen) pasa a
+    ser el último monto cargado (también al registrar desde una celda).
+  - Lo ya cargado no se toca: las filas sueltas siguen igual; elegir su
+    nombre crea el concepto y los gastos anteriores con ese nombre pasan a su
+    fila. Editar un gasto fijo viejo muestra su concepto y mes y, al
+    guardar, lo ata (sin mover plata). Pasar un fijo a otro tipo lo desata.
+  - Los fijos automáticos (quincenas de jornales, cargas sociales,
+    adelantos — `cfEsFijoAutomatico`) se siguen editando con el detalle de
+    siempre.
+  - Probado (`tests/sincronizacion/costosfijos-tests.js`, 30 pruebas): alta
+    de un concepto nuevo (pagado, caja, grilla), mes siguiente eligiendo el
+    existente (sugerencia, datos del mes anterior, programado, referencia,
+    dos meses en la grilla), aviso de carga doble, mes elegido a mano, fila
+    suelta vieja, editar un gasto viejo, quincena y gasto variable sin
+    cambios, guardado, otra pestaña y 390px. Las demás suites siguen
+    pasando.
