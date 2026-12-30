@@ -2253,3 +2253,45 @@ principio de `backend-AppsScript.gs`).
   de la obra. Pendiente: leer el PDF de la factura (texto + QR de AFIP) para
   completar proveedor, número, fecha, neto, IVA y percepciones — se espera
   que el dueño pase facturas de ejemplo. Probado en `etapa3-tests.js`.
+- **Nuevo (30/12): leer la factura en PDF al cargar un gasto.** En Cargar
+  gasto / Editar, "📄 Cargar desde factura (PDF)" (o elegir el PDF en el
+  campo de la factura) lee el texto del PDF en el navegador (pdf.js de
+  cdnjs, se carga solo cuando hace falta — `cargarPdfJs`) y completa:
+  proveedor (por CUIT; si no existe, lo propone con nombre y CUIT — campo
+  nuevo "CUIT del nuevo proveedor"; si se encuentra por nombre y no tenía
+  CUIT, se le guarda), número, fecha de factura, importe sin IVA (= neto
+  gravado, cantidad 1), IVA 21%, percepciones de IVA / IIBB / Ganancias,
+  detalle (de la descripción, si está vacío) y Nº de OC (si la factura dice
+  "OC 0082" → OC-0082). El PDF queda adjunto como siempre.
+  - **Nunca carga la fecha de pago ni el "Sale de"**: la factura no quiere
+    decir que esté pagada (a pedido del dueño). El vencimiento se muestra
+    como dato.
+  - **Cuadro "Leído de la factura"** (`factCuadroHtml`, `factControl`):
+    verde si neto + IVA + percepciones = total y el gasto queda igual al
+    total; rojo si no cierra, si es nota de crédito o si tiene IVA distinto
+    de 21% (la app solo calcula 21%); ámbar para factura B/C (se carga el
+    total, sin IVA), exento, percepciones sin clasificar, CUIT receptor que
+    no es el de la empresa. Al guardar pide confirmación si el gasto no da
+    el total de la factura, si es nota de crédito o si esa factura de ese
+    proveedor ya está cargada (`factDuplicados`, mismo criterio de número
+    que la importación de pagos).
+  - **OC ya comprada:** si la factura es de una OC comprada, ofrece
+    "Adjuntar la factura a ese gasto" (`factAdjuntarAOc`): completa número,
+    fecha y proveedor del gasto de la OC y adjunta el PDF, sin crear otro
+    gasto ni tocar montos (avisa si el total no coincide). Si la OC no está
+    comprada, avisa que conviene marcarla comprada desde Órdenes de compra.
+  - **"Subir factura" en un gasto ya cargado:** si es PDF, lo lee, dice qué
+    va a completar (número, fecha, proveedor — solo lo que falta) y si el
+    total coincide con el gasto; nunca cambia montos.
+  - Interpreta el formato de las facturas que pasó el dueño y el
+    "Comprobante en línea" de AFIP (`factLineas`, `factParsear`). Fotos y
+    PDF escaneados (sin texto) no se leen: se adjuntan y se carga a mano.
+  - Sin backend ni cambios al guardado. No se guardaron facturas reales en
+    el repo (es público): las pruebas generan las suyas.
+  - Probado (`tests/sincronizacion/facturas-tests.js`, 40 pruebas, y con
+    las dos facturas reales del dueño vía `FACTURAS_REALES`): factura A con
+    percepción de IIBB y proveedor nuevo, proveedor por CUIT, factura
+    repetida, OC comprada y sin comprar, factura B, IVA 10,5%, nota de
+    crédito, importes que no cierran, formato AFIP, escaneo y foto, "Subir
+    factura" (completa / no coincide), guardado, otra pestaña y 390px. Las
+    demás suites siguen pasando.

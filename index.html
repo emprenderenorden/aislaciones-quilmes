@@ -227,6 +227,13 @@
   .cf-grid .cf-estado{font-size:11px;margin-top:2px;font-weight:600;} .cf-grid .cf-estado.ok{color:var(--good);} .cf-grid .cf-estado.warn{color:var(--warn);} .cf-grid .cf-estado.bad{color:var(--bad);} .cf-grid .cf-estado.info{color:var(--teal);}
   .cf-grid .cf-ref{color:var(--muted);font-style:italic;}
   .cf-sub{font-size:11.5px;color:var(--muted);margin-top:2px;}
+  .fact-cargar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:4px 0 10px;}
+  .fact-leida{border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin:0 0 12px;font-size:12.5px;background:#fbfcfc;}
+  .fact-leida .fact-tit{font-weight:700;color:var(--teal-deep);margin-bottom:6px;}
+  .fact-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:4px 14px;}
+  .fact-grid > div{display:flex;flex-direction:column;min-width:0;} .fact-grid span{font-size:11px;color:var(--muted);} .fact-grid b{font-weight:600;overflow-wrap:anywhere;}
+  .fact-ok{margin-top:8px;color:#1e7a46;font-weight:600;} .fact-mal{margin-top:8px;color:#b3261e;font-weight:600;}
+  .fact-av{margin-top:8px;color:#8a5a00;} .fact-nota{margin-top:6px;color:var(--muted);} .fact-aviso{color:#8a5a00;}
   .cf-grid tr.cf-grupo td{font-size:10.5px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);font-weight:700;background:#FAFBFB;}
   .combo-dropdown{position:fixed;z-index:10000;display:none;background:var(--surface);border:1px solid var(--line);border-radius:8px;box-shadow:0 10px 28px rgba(0,0,0,.18);overflow-y:auto;font-size:13px;}
   .combo-item{padding:7px 10px;cursor:pointer;border-bottom:1px solid var(--line);} .combo-item:last-child{border-bottom:none;}
@@ -1910,17 +1917,7 @@ async function guardarPdfEnDrive(carpeta, fileName, html){
   return data.url;
 }
 const carpetaDePago = (p)=> (p.obraId && getObra(p.obraId)) ? getObra(p.obraId).code : 'Facturas de gastos';
-async function subirFacturaGasto(pagoId, file){
-  const p = state.pagos.find(x=>x.id===pagoId); if(!p) return;
-  toast('Subiendo la factura…');
-  try{
-    const url = await subirArchivoDrive(file, carpetaDePago(p));
-    const q = state.pagos.find(x=>x.id===pagoId); if(!q) return;
-    q.facturaUrl = url;
-    marcarEditado('pagos', pagoId);
-    renderAll(); toast('Factura subida');
-  } catch(e){ alert('No se pudo subir la factura: '+e.message+'. El gasto quedó cargado; podés subirla después desde "Subir factura".'); }
-}
+function subirFacturaGasto(pagoId, file){ return subirFacturaPagos([pagoId], file); }
 // Link a la factura subida, o "Subir factura" (en las acciones) si no tiene.
 function facturaArchivoHtml(p, enCelda, conSeparador){
   if(p.facturaUrl) return `${enCelda?'<br>':(conSeparador?' · ':'')}<a class="link-btn" href="${escAttr(p.facturaUrl)}" target="_blank" rel="noopener">📎 Factura</a>`;
@@ -1931,10 +1928,334 @@ function facturaArchivoHtml(p, enCelda, conSeparador){
 }
 function openModalSubirFactura(pagoId){
   const p = state.pagos.find(x=>x.id===pagoId); if(!p) return;
-  modalEl.innerHTML = `<h3>Subir factura</h3><div class="modal-sub">${escHtml(p.concepto)} · ${fmt(p.monto)}. Queda en Drive${p.obraId?` (carpeta de la obra ${escHtml(carpetaDePago(p))})`:''} y se abre desde el gasto.</div>
-    <div class="form-grid"><div class="field span2"><label>Archivo (PDF o foto)</label><input id="f-fact-file" type="file" accept="application/pdf,image/*"></div></div>
-    <div class="modal-actions"><button class="btn btn-ghost" onclick="closeModal()">Cancelar</button><button class="btn btn-primary" onclick="const f=document.getElementById('f-fact-file').files[0]; if(!f){alert('Elegí el archivo.');return;} closeModal(); subirFacturaGasto('${pagoId}', f);">Subir</button></div>`;
+  factLeidaActual = null;
+  modalEl.innerHTML = `<h3>Subir factura</h3><div class="modal-sub">${escHtml(p.concepto)} · ${fmt(p.monto)}. Queda en Drive${p.obraId?` (carpeta de la obra ${escHtml(carpetaDePago(p))})`:''} y se abre desde el gasto. Si es un PDF, se lee y se completa lo que le falte al gasto.</div>
+    <div class="form-grid"><div class="field span2"><label>Archivo (PDF o foto)</label><input id="f-fact-file" type="file" accept="application/pdf,image/*" onchange="onFacturaSubirElegida(this,'${pagoId}')"></div></div>
+    <div id="fact-leida-wrap"></div>
+    <div class="modal-actions"><button class="btn btn-ghost" onclick="closeModal()">Cancelar</button><button class="btn btn-primary" onclick="submitSubirFactura('${pagoId}')">Subir</button></div>`;
   overlay.classList.add('open');
+}
+// ===== Lectura de facturas en PDF =====
+// La app lee el texto del PDF (no fotos ni escaneos) con pdf.js y completa
+// el gasto: proveedor (por CUIT), número, fechas, neto, IVA, percepciones y
+// Nº de OC. Nunca carga la fecha de pago ni marca nada como pagado.
+// Arma renglones (y tramos dentro de cada renglón) con los textos de pdf.js.
+function factLineas(items){
+  const its = items.filter(i=>i.str && i.str.trim()).map(i=>({s:i.str, x:i.transform[4], y:i.transform[5], w:i.width||0, h:Math.abs(i.transform[3])||8}));
+  its.sort((a,b)=> b.y-a.y || a.x-b.x);
+  const lineas = [];
+  its.forEach(it=>{
+    let l = lineas.find(l=>Math.abs(l.y-it.y) <= Math.max(2.5, it.h*0.35));
+    if(!l){ l = {y:it.y, items:[]}; lineas.push(l); }
+    l.items.push(it);
+  });
+  lineas.sort((a,b)=>b.y-a.y);
+  lineas.forEach(l=>{
+    l.items.sort((a,b)=>a.x-b.x);
+    l.tramos = [];
+    l.items.forEach(it=>{
+      const t = l.tramos[l.tramos.length-1];
+      if(t && it.x - t.fin <= Math.max(6, it.h*1.1)){ t.s += (it.x - t.fin > it.h*0.15 ? ' ' : '') + it.s; t.fin = Math.max(t.fin, it.x+it.w); }
+      else l.tramos.push({s:it.s, x:it.x, fin:it.x+it.w});
+    });
+    l.tramos.forEach(t=>{ t.s = t.s.replace(/\s+/g,' ').trim(); });
+    l.texto = l.tramos.map(t=>t.s).join('   ');
+  });
+  return lineas;
+}
+// "1.234.567,89" / "1234567,89" / "$ 1.234,56" → número. Saltea los % ("21,00 %").
+const FACT_MONTO_RE = /(-?\d{1,3}(?:\.\d{3})+|-?\d+),(\d{2})(?![\d])(?!\s*%)/g;
+function factMontos(txt){
+  const r = []; let m; FACT_MONTO_RE.lastIndex = 0;
+  while((m = FACT_MONTO_RE.exec(txt))) r.push(+(m[1].replace(/\./g,'') + '.' + m[2]));
+  return r;
+}
+// Monto que sigue a una etiqueta en el mismo renglón (el que va después de ":" si hay).
+function factMontoTrasEtiqueta(texto, re){
+  const m = texto.match(re); if(!m) return null;
+  let resto = texto.slice(m.index + m[0].length);
+  // Con ":" es el primero que sigue; sin ":" (renglón de una tabla, ej. "Per./Ret.
+  // IIBB  ARBA  3,00  30,00") es el último del renglón (el importe, no la alícuota).
+  const dp = resto.indexOf(':');
+  if(dp>=0 && dp<40){ const ms = factMontos(resto.slice(dp+1)); return ms.length ? ms[0] : null; }
+  const ms = factMontos(resto);
+  return ms.length ? ms[ms.length-1] : null;
+}
+const factFechaIso = (t)=>{ const m = String(t||'').match(/(\d{2})\/(\d{2})\/(\d{4})/); return m ? `${m[3]}-${m[2]}-${m[1]}` : null; };
+const factDigitos = (t)=> String(t||'').replace(/\D/g,'');
+const FACT_TIPOS = {'01':'A','02':'ND A','03':'NC A','06':'B','07':'ND B','08':'NC B','11':'C','12':'ND C','13':'NC C','51':'M'};
+function factParsear(lineas, cuitEmpresa){
+  const todo = lineas.map(l=>l.texto).join('\n');
+  const r = {tipo:null, numero:null, fecha:null, vencimiento:null, cuit:null, cuitReceptor:null, razonSocial:null, neto:null, exento:0, ivas:[], percepciones:{iva:0, iibb:0, ganancias:0, otras:0}, otrosTributos:null, total:null, descripcion:'', oc:null};
+  // Tipo: "Cod. 01" / "COD. 01" / "Código 01"
+  const mc = todo.match(/C[oó]d(?:igo|\.)?\s*:?\s*N?[º°]?\s*(\d{2,3})\b/i);
+  if(mc) r.tipo = FACT_TIPOS[mc[1].padStart(2,'0').slice(-2)] || null;
+  if(!r.tipo){ const ml = lineas.slice(0,8).flatMap(l=>l.tramos).find(t=>/^[ABCM]$/.test(t.s)); if(ml) r.tipo = ml.s; }
+  if(/NOTA DE CR[EÉ]DITO/i.test(todo) && !/^NC/.test(r.tipo||'')) r.tipo = 'NC ' + (r.tipo||'');
+  // Número: "Nº: 0004-00010298" o "Punto de Venta: 00002 Comp. Nro: 00006415"
+  let mn = todo.match(/N(?:[º°o]|ro\.?|úmero)\s*\.?:?\s*(\d{1,5})\s*-\s*(\d{1,8})\b/i) || todo.match(/\b(\d{4,5})\s*-\s*(\d{8})\b/);
+  if(mn) r.numero = mn[1].padStart(4,'0').slice(-5) + '-' + mn[2].padStart(8,'0');
+  else {
+    const pv = todo.match(/Punto de Venta\s*:?\s*(\d{1,5})/i), cn = todo.match(/Comp\.?\s*N(?:ro|[º°])\.?\s*:?\s*(\d{1,8})/i);
+    if(pv && cn) r.numero = pv[1].padStart(5,'0').slice(-5).replace(/^0(?=\d{4}$)/,'') + '-' + cn[1].padStart(8,'0');
+  }
+  const mf = todo.match(/Fecha(?: de Emisi[oó]n)?\s*:?\s*(\d{2}\/\d{2}\/\d{4})/i); if(mf) r.fecha = factFechaIso(mf[1]);
+  const mv = todo.match(/(?:Vencimiento|Fecha de Vto\.? para el pago|Vto\.? para el pago)\s*:\s*(\d{2}\/\d{2}\/\d{4})/i); if(mv) r.vencimiento = factFechaIso(mv[1]);
+  // CUITs: el del emisor es el primero que no es el de la empresa.
+  const cuits = []; (todo.match(/C\.?U\.?I\.?T\.?\s*(?:N[º°o]\.?)?\s*:?\s*\d{2}-?\s?\d{8}-?\s?\d/gi)||[]).forEach(t=>{ const d = factDigitos(t); if(d.length===11 && !cuits.includes(d)) cuits.push(d); });
+  const emp = factDigitos(cuitEmpresa);
+  r.cuit = cuits.find(c=>c!==emp) || null;
+  r.cuitReceptor = emp && cuits.includes(emp) ? emp : (cuits.find(c=>c!==r.cuit) || null);
+  // Razón social del emisor: etiqueta "Razón social:" que no es la de la empresa (formato AFIP),
+  // o el primer renglón de arriba con nombre de sociedad.
+  const etiquetas = [];
+  lineas.forEach(l=>l.tramos.forEach(t=>{ const m = t.s.match(/^(?:Apellido y Nombre\s*\/\s*)?Raz[oó]n [Ss]ocial\s*:\s*(.+)$/); if(m) etiquetas.push(m[1].trim()); }));
+  const empNombre = (state.datosEmpresa && state.datosEmpresa.nombre)||'';
+  const SOC = /\b(S\.?\s?A\.?\s?S?\.?|S\.?\s?R\.?\s?L\.?|SOCIEDAD|S\.?\s?A\.?\s?C\.?\s?I\.?|S\.?\s?C\.?\s?A\.?|COOP|LTDA)\b/i;
+  const esEmpresa = (t)=> /AISLACIONES\s+QUILMES/i.test(t) || (empNombre && normTexto(t).includes(normTexto(empNombre)));
+  r.razonSocial = etiquetas.find(t=>!esEmpresa(t)) || null;
+  if(!r.razonSocial){
+    const ign = /^(FACTURA|ORIGINAL|DUPLICADO|TRIPLICADO|[ABCM]|COD\.?.*|N[º°].*|FECHA.*|NOTA DE.*)$/i;
+    const cands = lineas.slice(0,15).map(l=>l.tramos[0]).filter(t=>t && !ign.test(t.s) && /[A-Za-z]{3}/.test(t.s) && !/:/.test(t.s) && !esEmpresa(t.s));
+    r.razonSocial = (cands.find(t=>SOC.test(t.s)) || cands[0] || {}).s || null;
+  }
+  // Importes
+  lineas.forEach(l=>{
+    const t = l.texto;
+    let v;
+    if(r.neto===null && (v = factMontoTrasEtiqueta(t, /(?:Importe\s+)?Neto\s+Gravado|Subtotal\s+Neto|Neto\s+gravado/i))!==null) r.neto = v;
+    if((v = factMontoTrasEtiqueta(t, /Importe\s+Exento|No\s+Gravado|Exento/i))!==null) r.exento += v;
+    const mi = t.match(/\bI\.?V\.?A\.?\s*(\d{1,2}(?:[,.]\d{1,2})?)\s*%/i);
+    if(mi && !/Percep|Perc\.|Ret(?:\.|enci)/i.test(t)){ const val = factMontoTrasEtiqueta(t, /\bI\.?V\.?A\.?\s*\d{1,2}(?:[,.]\d{1,2})?\s*%/i); if(val!==null && val>0) r.ivas.push({alicuota:+mi[1].replace(',','.'), monto:val}); }
+    if(/Percep|Perc\.|Per\.\s*\/\s*Ret|Ret\.\s*\/\s*Per/i.test(t)){
+      const val = factMontoTrasEtiqueta(t, /Percep\w*|Perc\.|Per\.\s*\/\s*Ret\.?|Ret\.\s*\/\s*Per\.?/i);
+      if(val!==null){
+        const k = /Ganancia/i.test(t) ? 'ganancias' : /IIBB|I\.\s?B\.|Ingresos\s+Brutos|ARBA|AGIP|Buenos Aires|CABA|Ciudad/i.test(t) ? 'iibb' : /\bI\.?V\.?A\b/i.test(t) ? 'iva' : 'otras';
+        r.percepciones[k] = Math.round((r.percepciones[k]+val)*100)/100;
+      }
+    }
+    if(r.otrosTributos===null && (v = factMontoTrasEtiqueta(t, /Importe\s+Otros\s+Tributos/i))!==null) r.otrosTributos = v;
+    if((v = factMontoTrasEtiqueta(t, /Importe\s+Total|\bTOTAL\b(?!\s+(?:NETO|GRAVADO))/i))!==null && !/Sub\s*total/i.test(t.slice(0, (t.search(/total/i)+5)))) r.total = v;
+  });
+  // Descripción: lo que cae en la columna "Descripción" entre el encabezado y los totales.
+  const iEnc = lineas.findIndex(l=>l.tramos.some(t=>/^(Descripci[oó]n|Producto\s*\/\s*Servicio|Detalle|Art[ií]culo)/i.test(t.s)));
+  if(iEnc>=0){
+    const enc = lineas[iEnc].tramos.find(t=>/^(Descripci[oó]n|Producto\s*\/\s*Servicio|Detalle|Art[ií]culo)/i.test(t.s));
+    const partes = [];
+    for(let i=iEnc+1;i<lineas.length;i++){
+      const l = lineas[i];
+      if(/Neto\s+Gravado|Subtotal|Importe\s+Total|Son\s+Pesos|^\s*TOTAL/i.test(l.texto)) break;
+      l.tramos.forEach(t=>{ if(t.fin > enc.x-40 && t.x < enc.fin+120 && /[A-Za-z]{3}/.test(t.s) && !/^[\d.,%\s$]+$/.test(t.s)) partes.push(t.s); });
+    }
+    r.descripcion = partes.join(' ').replace(/\s+/g,' ').trim().slice(0,140);
+  }
+  const mo = todo.match(/\bO\.?\s?C\.?\s*(?:N[º°o]\.?\s*)?[:#-]?\s*(\d{1,6})\b/i);
+  if(mo) r.oc = 'OC-' + String(+mo[1]).padStart(4,'0');
+  return r;
+}
+const CUIT_EMPRESA_DEFECTO = '30717689522';
+const PDFJS_URL = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
+const PDFJS_WORKER_URL = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+let pdfJsPromesa = null;
+function cargarPdfJs(){
+  if(window.pdfjsLib) return Promise.resolve(window.pdfjsLib);
+  if(!pdfJsPromesa) pdfJsPromesa = new Promise((res, rej)=>{
+    const s = document.createElement('script'); s.src = PDFJS_URL;
+    s.onload = ()=>{ if(!window.pdfjsLib){ pdfJsPromesa=null; rej(new Error('no se pudo cargar el lector de PDF')); return; } window.pdfjsLib.GlobalWorkerOptions.workerSrc = PDFJS_WORKER_URL; res(window.pdfjsLib); };
+    s.onerror = ()=>{ pdfJsPromesa = null; rej(new Error('no se pudo cargar el lector de PDF (revisá la conexión a internet)')); };
+    document.head.appendChild(s);
+  });
+  return pdfJsPromesa;
+}
+// Lee el texto de un PDF (hasta 3 páginas) y lo interpreta como factura.
+async function leerFacturaPdf(file){
+  const lib = await cargarPdfJs();
+  const doc = await lib.getDocument({data: new Uint8Array(await file.arrayBuffer())}).promise;
+  let items = [];
+  for(let i=1; i<=Math.min(doc.numPages,3); i++){
+    const pg = await doc.getPage(i); const tc = await pg.getTextContent();
+    tc.items.forEach(it=>{ if(!it.transform) return; const t = [...it.transform]; t[5] -= (i-1)*5000; items.push({str:it.str, width:it.width, transform:t}); });
+  }
+  if(!items.some(it=>/\d/.test(it.str||''))) return {sinTexto:true};
+  const r = factParsear(factLineas(items), (state.datosEmpresa && state.datosEmpresa.cuit) || CUIT_EMPRESA_DEFECTO);
+  r.control = factControl(r);
+  return r;
+}
+const factSumaPercep = (r)=> r.percepciones.iva + r.percepciones.iibb + r.percepciones.ganancias + r.percepciones.otras;
+// Qué se carga en el gasto a partir de lo leído, y qué hay que revisar.
+function factControl(r){
+  const errores = [], avisos = [];
+  const ivaTotal = r.ivas.reduce((a,x)=>a+x.monto,0);
+  const perc = factSumaPercep(r);
+  const conIva = !/^(B|C|NC B|NC C|ND B|ND C)$/.test(r.tipo||'') && r.ivas.length>0;
+  let neto = r.neto;
+  if(conIva && neto===null && r.total!==null) neto = r.total - ivaTotal - perc - r.exento;
+  if(!conIva && r.total!==null) neto = r.total - perc;
+  if(/^NC/.test(r.tipo||'')) errores.push('Es una nota de crédito: no se carga como gasto.');
+  if(!r.numero) avisos.push('No encontré el número de factura.');
+  if(!r.cuit) avisos.push('No encontré el CUIT del proveedor.');
+  if(neto===null || r.total===null) errores.push('No pude leer los importes (neto, IVA, total): cargalos a mano.');
+  const otrasAlic = r.ivas.filter(x=>Math.abs(x.alicuota-21)>0.01);
+  if(conIva && otrasAlic.length) errores.push(`Tiene IVA ${otrasAlic.map(x=>String(x.alicuota).replace('.',',')+'%').join(' y ')}: la app solo calcula IVA 21%. Revisá el importe antes de guardar.`);
+  if(!conIva && /^(B|C)$/.test(r.tipo||'')) avisos.push(`Factura ${r.tipo}: el IVA no viene discriminado, se carga el total sin IVA a favor.`);
+  if(r.exento>0.005) avisos.push(`Tiene ${fmt(r.exento)} exento / no gravado: no se suma al importe (sumalo a mano o cargalo aparte).`);
+  if(r.percepciones.otras>0.005) avisos.push(`Hay ${fmt(r.percepciones.otras)} de percepciones que no pude clasificar (IVA, IIBB o Ganancias): no se cargaron.`);
+  if(r.otrosTributos!==null && r.otrosTributos - perc > 0.05) avisos.push(`La factura tiene ${fmt(r.otrosTributos)} de otros tributos y solo reconocí ${fmt(perc)} de percepciones.`);
+  const cuitEmp = factDigitos((state.datosEmpresa && state.datosEmpresa.cuit) || CUIT_EMPRESA_DEFECTO);
+  if(r.cuitReceptor && cuitEmp && r.cuitReceptor!==cuitEmp) avisos.push(`La factura no parece estar a nombre de la empresa (CUIT receptor ${r.cuitReceptor}).`);
+  // Lo que queda cargado en el gasto: neto (× 1,21 si tiene IVA) + percepciones.
+  const percCargadas = r.percepciones.iva + r.percepciones.iibb + r.percepciones.ganancias;
+  const montoApp = neto===null ? null : r2(neto*(conIva?1.21:1) + percCargadas);
+  let cierra = null;
+  if(r.total!==null && neto!==null){
+    const sumaFactura = (r.neto!==null ? r.neto : neto) + (conIva?ivaTotal:0) + r.exento + perc;
+    if(conIva && r.neto!==null && Math.abs(sumaFactura - r.total) > 0.05) errores.push(`Los importes no cierran: neto + IVA + percepciones da ${fmt(sumaFactura)} y el total de la factura es ${fmt(r.total)}. Revisalos a mano.`);
+    cierra = Math.abs(montoApp - r.total) <= 0.05;
+    if(!cierra && !errores.length) avisos.push(`El gasto queda en ${fmt(montoApp)} y el total de la factura es ${fmt(r.total)}.`);
+  }
+  return {errores, avisos, conIva, neto: neto===null?null:r2(neto), montoApp, cierra};
+}
+function factBuscarProveedor(r){
+  if(r.cuit){ const p = state.proveedores.find(p=>factDigitos(p.cuit)===r.cuit); if(p) return {prov:p, por:'CUIT'}; }
+  if(r.razonSocial){ const n = normTexto(r.razonSocial).replace(/[.,]/g,''); const p = state.proveedores.find(p=>normTexto(p.nombre).replace(/[.,]/g,'')===n); if(p) return {prov:p, por:'nombre'}; }
+  return null;
+}
+function factDuplicados(numero, proveedorId, cuit, excluirId){
+  const clave = impClaveFactura(numero); if(!clave) return [];
+  return state.pagos.filter(p=>p.id!==excluirId && p.numeroFactura && impClaveFactura(p.numeroFactura)===clave && (
+    (proveedorId && p.proveedorId===proveedorId) || (cuit && p.proveedorId && factDigitos((getProveedor(p.proveedorId)||{}).cuit)===cuit)));
+}
+const factOc = (r)=> r.oc ? state.ordenesCompra.find(o=>o.numero===r.oc) : null;
+// Cuadro "Leído de la factura".
+function factCuadroHtml(r, extra, opts){
+  opts = opts||{};
+  if(r.sinTexto) return `<div class="fact-leida fact-aviso"><b>Este PDF no tiene texto</b> (es un escaneo o una foto): se adjunta igual, pero los datos se cargan a mano.</div>`;
+  const c = r.control;
+  const fila = (k,v)=> v ? `<div><span>${k}</span><b>${v}</b></div>` : '';
+  const p = r.percepciones;
+  const percTxt = [p.iva>0?'IVA '+fmt(p.iva):'', p.iibb>0?'IIBB '+fmt(p.iibb):'', p.ganancias>0?'Ganancias '+fmt(p.ganancias):''].filter(Boolean).join(' · ');
+  let estado;
+  const errores = opts.sinEstado ? c.errores.filter(e=>!/^Tiene IVA/.test(e)) : c.errores;
+  const avisos = opts.sinEstado ? c.avisos.filter(a=>!/^El gasto queda/.test(a)) : c.avisos;
+  if(errores.length) estado = `<div class="fact-mal">✗ ${errores.map(escHtml).join('<br>✗ ')}</div>`;
+  else if(c.cierra && !opts.sinEstado) estado = `<div class="fact-ok">✓ Cierra: el gasto queda en ${fmt(c.montoApp)}, igual al total de la factura.</div>`;
+  else estado = '';
+  return `<div class="fact-leida">
+    <div class="fact-tit">📄 Leído de la factura${r.tipo?` ${escHtml(r.tipo)}`:''}${r.numero?` ${escHtml(r.numero)}`:''}</div>
+    <div class="fact-grid">${fila('Proveedor', escHtml(r.razonSocial||'')+(r.cuit?` <span class="muted">(CUIT ${r.cuit})</span>`:''))}${fila('Fecha', r.fecha?fmtFecha(r.fecha):'')}${fila('Vence', r.vencimiento?fmtFecha(r.vencimiento)+' <span class="muted">(la fecha de pago la elegís abajo)</span>':'')}${fila('Neto gravado', r.neto!==null?fmt(r.neto):'')}${fila('IVA', r.ivas.map(x=>String(x.alicuota).replace('.',',')+'% '+fmt(x.monto)).join(' · '))}${fila('Percepciones', percTxt)}${fila('Total', r.total!==null?fmt(r.total):'')}${fila('Orden de compra', r.oc||'')}</div>
+    ${estado}${avisos.length?`<div class="fact-av">⚠ ${avisos.map(escHtml).join('<br>⚠ ')}</div>`:''}${extra||''}
+  </div>`;
+}
+let factLeidaActual = null; // lo último leído de una factura en el formulario abierto
+// En Cargar gasto / Editar: al elegir un PDF se lee y se completa el formulario.
+async function onFacturaArchivoElegido(input){
+  const cont = document.getElementById('fact-leida-wrap'); if(!cont) return;
+  factLeidaActual = null; cont.innerHTML = '';
+  const file = input.files[0]; if(!file) return;
+  if(!/pdf/i.test(file.type) && !/\.pdf$/i.test(file.name)){ cont.innerHTML = `<div class="fact-leida fact-aviso">Las fotos se adjuntan al gasto, pero no se leen: los datos se cargan a mano.</div>`; return; }
+  cont.innerHTML = `<div class="fact-leida">Leyendo la factura…</div>`;
+  let r;
+  try{ r = await leerFacturaPdf(file); }
+  catch(e){ if(document.getElementById('f-fact-file')===input) cont.innerHTML = `<div class="fact-leida fact-aviso">No se pudo leer la factura (${escHtml(e.message)}). Se adjunta igual; cargá los datos a mano.</div>`; return; }
+  if(document.getElementById('f-fact-file')!==input) return; // se cerró el formulario mientras leía
+  factLeidaActual = r;
+  cont.innerHTML = r.sinTexto ? factCuadroHtml(r) : factCuadroHtml(r, factAplicarAlFormulario(r));
+}
+function factAplicarAlFormulario(r){
+  const c = r.control, extra = [];
+  const set = (id,v)=>{ const el = document.getElementById(id); if(el && v!==null && v!==undefined) el.value = v; };
+  const editId = modalEl.dataset.editId || '';
+  if(r.numero) set('f-factura', r.numero);
+  if(r.fecha) set('f-fecha-factura', r.fecha);
+  if(c.neto!==null){ set('f-cantidad', 1); set('f-unitario', c.neto); }
+  document.getElementById('f-iva').checked = c.conIva;
+  set('f-percep-iva', r.percepciones.iva); set('f-percep-iibb', r.percepciones.iibb); set('f-percep-gan', r.percepciones.ganancias);
+  const det = document.getElementById('f-concepto'); if(det && !det.value.trim() && r.descripcion) det.value = r.descripcion;
+  const sel = document.getElementById('f-proveedor');
+  const enc = factBuscarProveedor(r);
+  if(enc){ sel.value = enc.prov.id; onProveedorSelectChange(sel); extra.push(`<div class="fact-nota">Proveedor: ${escHtml(enc.prov.nombre)} (encontrado por ${enc.por}).</div>`); }
+  else if(r.razonSocial || r.cuit){
+    sel.value = '__nuevo__'; onProveedorSelectChange(sel);
+    set('f-proveedor-nuevo', r.razonSocial||''); set('f-proveedor-nuevo-cuit', r.cuit||'');
+    extra.push(`<div class="fact-nota">Proveedor nuevo: se agrega con su CUIT al guardar (podés corregir el nombre).</div>`);
+  }
+  if(r.oc) set('f-numero-oc', r.oc);
+  if(factSumaPercep(r)>0 || r.oc) document.getElementById('wrap-mas').open = true;
+  const dups = factDuplicados(r.numero, enc && enc.prov.id, r.cuit, editId);
+  if(dups.length) extra.push(`<div class="fact-mal">✗ Esta factura ya está cargada: ${dups.map(p=>escHtml(p.concepto)+' · '+fmt(p.monto)).join(', ')}.</div>`);
+  const oc = factOc(r);
+  if(oc && !editId){
+    const pagos = ocPagosVinculados(oc);
+    if(oc.estado==='comprada' && pagos.length) extra.push(`<div class="fact-av">⚠ Es de la ${escHtml(oc.numero)}, que ya está comprada y tiene su gasto (${fmt(pagos.reduce((a,p)=>a+p.monto,0))}). Si la cargás como gasto nuevo se cuenta dos veces.<div style="margin-top:6px;"><button class="btn btn-dark btn-sm" type="button" onclick="factAdjuntarAOc('${oc.id}')">Adjuntar la factura a ese gasto</button></div></div>`);
+    else if(oc.estado!=='comprada') extra.push(`<div class="fact-av">⚠ Es de la ${escHtml(oc.numero)}, que todavía no está marcada como comprada. Si es de esa compra, conviene marcarla como comprada desde Órdenes de compra (ahí se genera el gasto): si la cargás también acá, se cuenta dos veces.</div>`);
+  }
+  previewCompraMonto();
+  return extra.join('');
+}
+// Sube un archivo una sola vez y deja el link en uno o varios gastos.
+async function subirFacturaPagos(pagoIds, file){
+  const p0 = state.pagos.find(x=>x.id===pagoIds[0]); if(!p0) return;
+  toast('Subiendo la factura…');
+  try{
+    const url = await subirArchivoDrive(file, carpetaDePago(p0));
+    pagoIds.forEach(id=>{ const q = state.pagos.find(x=>x.id===id); if(q){ q.facturaUrl = url; marcarEditado('pagos', id); } });
+    renderAll(); toast('Factura subida');
+  } catch(e){ alert('No se pudo subir la factura: '+e.message+'. El gasto quedó cargado; podés subirla después desde "Subir factura".'); }
+}
+// La factura es de una OC ya comprada: se completa su gasto (número, fecha,
+// proveedor) y se le adjunta el archivo, sin tocar montos.
+function factAdjuntarAOc(ocId){
+  const oc = state.ordenesCompra.find(o=>o.id===ocId); const r = factLeidaActual; if(!oc || !r) return;
+  const file = document.getElementById('f-fact-file') && document.getElementById('f-fact-file').files[0];
+  const pagos = ocPagosVinculados(oc);
+  const provId = (factBuscarProveedor(r)||{prov:{}}).prov.id || null;
+  pagos.forEach(p=>{ if(r.numero) p.numeroFactura = r.numero; if(r.fecha) p.fechaFactura = r.fecha; if(!p.proveedorId && provId) p.proveedorId = provId; marcarEditado('pagos', p.id); });
+  const totalOc = r2(pagos.reduce((a,p)=>a+p.monto,0));
+  closeModal(); renderAll();
+  if(r.total!==null && Math.abs(totalOc - r.total) > 0.05) alert(`Factura adjuntada a la ${oc.numero}. Ojo: el total de la factura es ${fmt(r.total)} y el de la compra ${fmt(totalOc)}. Si hay que corregirlo, editá la orden de compra.`);
+  else toast(`Factura adjuntada a la ${oc.numero}`);
+  if(file && isBackendConfigured()) subirFacturaPagos(pagos.map(p=>p.id), file);
+}
+// "Subir factura" en un gasto ya cargado: si es un PDF se lee, se completa lo
+// que le falte al gasto (número, fecha, proveedor) y se avisa si el total no
+// coincide. Nunca cambia montos.
+async function onFacturaSubirElegida(input, pagoId){
+  const cont = document.getElementById('fact-leida-wrap'); if(!cont) return;
+  factLeidaActual = null; cont.innerHTML = '';
+  const file = input.files[0]; if(!file || (!/pdf/i.test(file.type) && !/\.pdf$/i.test(file.name))) return;
+  const p = state.pagos.find(x=>x.id===pagoId); if(!p) return;
+  cont.innerHTML = `<div class="fact-leida">Leyendo la factura…</div>`;
+  let r;
+  try{ r = await leerFacturaPdf(file); } catch(e){ if(document.getElementById('f-fact-file')===input) cont.innerHTML = `<div class="fact-leida fact-aviso">No se pudo leer la factura (${escHtml(e.message)}). Se sube igual.</div>`; return; }
+  if(document.getElementById('f-fact-file')!==input) return;
+  factLeidaActual = r;
+  if(r.sinTexto){ cont.innerHTML = factCuadroHtml(r); return; }
+  const extra = [], completa = factCompletaExistente(p, r);
+  if(completa.length) extra.push(`<div class="fact-nota">Al subirla se completa en el gasto: ${completa.join(', ')}.</div>`);
+  if(r.total!==null && Math.abs(r.total - p.monto) > 0.05) extra.push(`<div class="fact-mal">✗ El total de la factura (${fmt(r.total)}) no coincide con el del gasto (${fmt(p.monto)}). Para corregirlo, usá Editar en el gasto.</div>`);
+  else if(r.total!==null) extra.push(`<div class="fact-ok">✓ El total de la factura coincide con el del gasto.</div>`);
+  const dups = factDuplicados(r.numero, p.proveedorId || ((factBuscarProveedor(r)||{prov:{}}).prov.id), r.cuit, p.id);
+  if(dups.length) extra.push(`<div class="fact-mal">✗ Esta factura ya está cargada en otro gasto: ${dups.map(q=>escHtml(q.concepto)+' · '+fmt(q.monto)).join(', ')}.</div>`);
+  cont.innerHTML = factCuadroHtml(r, extra.join(''), {sinEstado:true});
+}
+function factCompletaExistente(p, r, aplicar){
+  const hecho = [];
+  if(!p.numeroFactura && r.numero){ hecho.push('número de factura'); if(aplicar) p.numeroFactura = r.numero; if(r.fecha){ hecho.push('fecha de factura'); if(aplicar) p.fechaFactura = r.fecha; } }
+  if(!p.proveedorId && (r.razonSocial || r.cuit)){
+    const enc = factBuscarProveedor(r);
+    hecho.push(enc ? 'proveedor ('+enc.prov.nombre+')' : 'proveedor nuevo ('+(r.razonSocial||r.cuit)+')');
+    if(aplicar){
+      if(enc) p.proveedorId = enc.prov.id;
+      else { const id = newId('pr'); state.proveedores.push({id, nombre: r.razonSocial || ('CUIT '+r.cuit), cuit: r.cuit||'', telefono:'', email:''}); p.proveedorId = id; }
+    }
+  }
+  return hecho;
+}
+function submitSubirFactura(pagoId){
+  const f = document.getElementById('f-fact-file').files[0]; if(!f){ alert('Elegí el archivo.'); return; }
+  const p = state.pagos.find(x=>x.id===pagoId); if(!p) return;
+  if(factLeidaActual && !factLeidaActual.sinTexto && factCompletaExistente(p, factLeidaActual, true).length) marcarEditado('pagos', pagoId);
+  closeModal(); renderAll(); subirFacturaPagos([pagoId], f);
 }
 
 // Planilla de tareas del equipo (Google Sheets, fuera del sistema): el
@@ -7028,7 +7349,7 @@ function renderProveedorDetalle(id){
 
 /* ======================= MODALS ======================= */
 const overlay = document.getElementById('overlay'); const modalEl = document.getElementById('modal-content');
-function closeModal(){ overlay.classList.remove('open'); modalEl.innerHTML=''; modalEl.classList.remove('modal-ancho'); }
+function closeModal(){ factLeidaActual = null; overlay.classList.remove('open'); modalEl.innerHTML=''; modalEl.classList.remove('modal-ancho'); }
 overlay.addEventListener('click', e=>{ if(e.target===overlay) closeModal(); });
 
 function proveedorOptionsHTML(selectedId){
@@ -7306,6 +7627,7 @@ function onCfConceptoInput(){
   previewCompraMonto();
 }
 function openModalCompra(preselectObraId, editId, preselectTipo){
+  factLeidaActual = null;
   const editing = editId ? state.pagos.find(x=>x.id===editId) : null;
   const obraIdActual = editing ? editing.obraId : preselectObraId;
   const tipoActual = editing ? editing.tipo : (preselectObraId ? 'obra' : (preselectTipo || 'fijo'));
@@ -7314,6 +7636,8 @@ function openModalCompra(preselectObraId, editId, preselectTipo){
   const masAbierto = !!editing && ((+editing.cantidad||1)!==1 || +editing.percepcionIva>0 || +editing.percepcionIibb>0 || +editing.percepcionGanancias>0 || !!editing.numeroOC);
   modalEl.innerHTML = `
     <h3>${editing?'Editar gasto':'Cargar gasto / factura'}</h3><div class="modal-sub">${editing?'':'Lo que se debe (de una obra, fijo o variable). Se paga cuando llega la fecha, o desde Pagos → A pagar.'}</div>
+    <div class="fact-cargar"><button class="btn btn-ghost btn-sm" type="button" onclick="document.getElementById('f-fact-file').click()">📄 Cargar desde factura (PDF)</button><span class="cf-sub">Completa proveedor, número, fecha, importes y percepciones. La fecha de pago se elige igual que siempre.</span></div>
+    <div id="fact-leida-wrap"></div>
     <div class="form-grid">
       <div class="field"><label>Tipo</label><select id="f-tipo" onchange="onTipoPagoChange()"><option value="obra" ${tipoActual==='obra'?'selected':''}>Gasto de obra</option><option value="fijo" ${tipoActual==='fijo'?'selected':''}>Gasto fijo</option><option value="variable" ${tipoActual==='variable'?'selected':''}>Gasto variable</option>${tipoActual==='stock'?'<option value="stock" selected>Reposición de stock</option>':''}</select></div>
       <div class="field" id="wrap-obra"><label>Obra</label>${comboHTML('f-obra', opcionesObras(), obraIdActual, {placeholder:'Tipeá código o cliente…'})}</div>
@@ -7325,10 +7649,11 @@ function openModalCompra(preselectObraId, editId, preselectTipo){
       <div class="field hidden" id="wrap-periodo"><label>Mes al que corresponde</label><input id="f-periodo" type="month" value="${editing ? (editing.periodo||cfMesDePago(editing)||today().slice(0,7)) : today().slice(0,7)}" oninput="this.dataset.tocado='1'"></div>
       <div class="field" id="wrap-proveedor"><label>Proveedor</label><select id="f-proveedor" onchange="onProveedorSelectChange(this)">${proveedorOptionsHTML(editing?editing.proveedorId:null)}</select></div>
       <div class="field" id="wrap-factura"><label>Nº remito / factura</label><input id="f-factura" placeholder="Ej: 0001-00004521" value="${editing&&editing.numeroFactura?editing.numeroFactura:''}"></div>
-      <div class="field span2 hidden" id="wrap-proveedor-nuevo"><label>Nombre del nuevo proveedor</label><input id="f-proveedor-nuevo" placeholder="Nombre"></div>
+      <div class="field hidden" id="wrap-proveedor-nuevo"><label>Nombre del nuevo proveedor</label><input id="f-proveedor-nuevo" placeholder="Nombre"></div>
+      <div class="field hidden" id="wrap-proveedor-nuevo-cuit"><label>CUIT del nuevo proveedor</label><input id="f-proveedor-nuevo-cuit" placeholder="Ej: 30-71234567-8"></div>
       <div class="field" id="wrap-unitario"><label>Importe sin IVA ($)</label><input id="f-unitario" class="mono-in" type="number" step="0.01" value="${editing?editing.unitario:0}" oninput="previewCompraMonto()"></div>
       <div class="field checkbox" id="wrap-iva"><input type="checkbox" id="f-iva" onchange="previewCompraMonto()" ${editing&&editing.ivaAplica?'checked':''}><label>La factura tiene IVA (21%)</label></div>
-      <div class="field span2" id="wrap-fact-archivo"><label>Factura (PDF o foto)${editing&&editing.facturaUrl?` — ya tiene una: <a href="${escAttr(editing.facturaUrl)}" target="_blank" rel="noopener">ver</a> (subí otra para reemplazarla)`:''}</label>${isBackendConfigured()?`<input id="f-fact-file" type="file" accept="application/pdf,image/*">`:`<div class="muted" style="font-size:12px;">Para subir archivos hace falta la conexión con la base de datos.</div>`}</div>
+      <div class="field span2" id="wrap-fact-archivo"><label>Factura (PDF o foto)${editing&&editing.facturaUrl?` — ya tiene una: <a href="${escAttr(editing.facturaUrl)}" target="_blank" rel="noopener">ver</a> (subí otra para reemplazarla)`:''}</label><input id="f-fact-file" type="file" accept="application/pdf,image/*" onchange="onFacturaArchivoElegido(this)">${isBackendConfigured()?'':`<div class="muted" style="font-size:12px;">Sin conexión con la base de datos se lee, pero el archivo no se guarda.</div>`}</div>
     </div>
     <details class="mas-datos" id="wrap-mas" ${masAbierto?'open':''}><summary>+ Más datos de la factura <span>(cantidad, fecha de factura, percepciones, Nº de OC)</span></summary>
     <div class="form-grid">
@@ -7456,8 +7781,19 @@ function submitCompra(editId){
   const percepcionIibb = Math.max(0, +document.getElementById('f-percep-iibb').value||0);
   const percepcionGanancias = Math.max(0, +(document.getElementById('f-percep-gan')||{}).value||0);
   const monto = cantidad*unitario*(ivaAplica?1.21:1) + percepcionIva + percepcionIibb + percepcionGanancias;
+  // Controles de la factura (antes de crear un proveedor nuevo).
+  const numFactTxt = document.getElementById('f-factura').value.trim();
+  const provSel = document.getElementById('f-proveedor').value;
+  const cuitNuevo = provSel==='__nuevo__' ? factDigitos((document.getElementById('f-proveedor-nuevo-cuit')||{}).value) : '';
+  const fl = factLeidaActual && !factLeidaActual.sinTexto ? factLeidaActual : null;
+  if(fl && /^NC/.test(fl.tipo||'') && !confirm('La factura leída es una nota de crédito. ¿Cargarla igual como gasto?')) return;
+  if(fl && fl.total!==null && Math.abs(r2(monto) - fl.total) > 0.05 && !confirm(`El gasto queda en ${fmt(monto)} y el total de la factura es ${fmt(fl.total)}. ¿Guardar igual?`)) return;
+  const dupsFact = numFactTxt ? factDuplicados(numFactTxt, provSel && provSel!=='__nuevo__' ? provSel : null, cuitNuevo, editId) : [];
+  if(dupsFact.length && !confirm(`La factura ${numFactTxt} de este proveedor ya está cargada (${dupsFact.map(p=>p.concepto+' · '+fmt(p.monto)).join(', ')}). ¿Cargarla igual?`)) return;
   const proveedorId = resolveProveedorId();
-  const numeroFactura = document.getElementById('f-factura').value.trim() || null;
+  // Si el proveedor se encontró por nombre y no tenía CUIT, se le guarda el de la factura.
+  if(proveedorId && fl && fl.cuit){ const pr = getProveedor(proveedorId); const enc = factBuscarProveedor(fl); if(pr && !factDigitos(pr.cuit) && enc && enc.prov.id===pr.id){ pr.cuit = fl.cuit; marcarEditado('proveedores', pr.id); } }
+  const numeroFactura = numFactTxt || null;
   const numeroOC = document.getElementById('f-numero-oc').value.trim() || null;
   const fechaFactura = document.getElementById('f-fecha-factura').value || today();
   const formaPago = document.getElementById('f-forma').value;
@@ -7531,7 +7867,7 @@ function submitCompra(editId){
     if(tipo==='obra'){ const o=getObra(obraId); if(o) recomputeObraReal(o); }
   }
   closeModal(); renderAll(); toast(editId ? 'Gasto actualizado' : (tipo==='obra' && getObra(obraId) ? `Gasto registrado en ${getObra(obraId).code}` : 'Gasto registrado'));
-  if(factFile) subirFacturaGasto(pagoIdFactura, factFile);
+  if(factFile && isBackendConfigured()) subirFacturaGasto(pagoIdFactura, factFile);
 }
 
 function openModalFinalizarPago(pagoId){

@@ -18,6 +18,7 @@ node funciones-tests.js   # costos fijos, adelantos, firmas/OP, buscador
 node iva-tests.js         # estado de resultados sin IVA, cuadro de IVA, retenciones/percepciones (X-790)
 node resultados-tests.js  # Resultados del mes y Resumen anual: estado de resultados, flujo, impuestos, indicadores
 node costosfijos-tests.js # costos fijos desde "Cargar gasto": concepto, mes, grilla
+node facturas-tests.js     # leer facturas en PDF al cargar un gasto (necesita `npm i -g pdfjs-dist@3.11.174`; FACTURAS_REALES=<carpeta> para probar PDF reales)
 ```
 
 (`nuevo.html` / `viejo.html` son copias generadas — no se commitean.)
