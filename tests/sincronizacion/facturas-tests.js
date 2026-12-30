@@ -195,6 +195,27 @@ const val=(p,id)=>p.evaluate(id=>{ const e=document.getElementById(id); return e
     ok(/no coincide con el del gasto/.test(await A.textContent('#fact-leida-wrap')), 'avisa si el total no coincide con el gasto');
     await A.evaluate(()=>closeModal());
 
+    console.log('L9b — Gasto con la factura ya adjunta, sin número ("Completar Nº")');
+    const fAfipC=await pdfDe(b,'20444553414_011_00001_00000011.pdf',htmlAfip({emisor:'PERSONA DE PRUEBA',cuit:'20111111112'}));
+    await A.evaluate(()=>{ state.pagos.push({id:'pc1',tipo:'fijo',categoria:'sueldos',concepto:'Sueldo con PDF',cantidad:1,unitario:1240,ivaAplica:false,monto:1240,proveedorId:null,numeroFactura:null,fechaFactura:'2026-12-30',formaPago:'A definir',fechaPago:null,facturaUrl:'https://drive.example/x',pagosRealizados:[]}); setPagosFilter('historial'); renderAll(); });
+    ok(await A.evaluate(()=>/Completar Nº/.test([...document.querySelectorAll('#view-pagos tr')].find(r=>/Sueldo con PDF/.test(r.textContent))?.textContent||'')), 'el gasto con factura adjunta y sin número muestra "Completar Nº"');
+    const archivosAntes=(await drive()).archivos?.length ?? JSON.stringify(await drive()).length;
+    await A.evaluate(()=>openModalSubirFactura('pc1',true));
+    ok(/Completar con la factura/.test(await A.textContent('#modal-content h3')), 'abre "Completar con la factura"');
+    await leer(A,fAfipC);
+    await A.evaluate(()=>submitSubirFactura('pc1',true));
+    r=await A.evaluate(()=>state.pagos.find(p=>p.id==='pc1'));
+    ok(r.numeroFactura==='0003-00000123' && r.facturaUrl==='https://drive.example/x', 'completa el número leído del PDF y deja el mismo archivo adjunto');
+    await A.waitForTimeout(800);
+    const archivosDespues=(await drive()).archivos?.length ?? JSON.stringify(await drive()).length;
+    ok(archivosAntes===archivosDespues, 'no vuelve a subir el archivo a Drive');
+    ok(await A.evaluate(()=>!/Completar Nº/.test([...document.querySelectorAll('#view-pagos tr')].find(r=>/Sueldo con PDF/.test(r.textContent))?.textContent||'')), 'ya con número, desaparece "Completar Nº"');
+    // Escaneo con el nombre de archivo de AFIP: el número sale del nombre
+    const fScanAfip=path.join(DIR,'20444553414_011_00001_00000011.pdf'); fs.copyFileSync(fScan,fScanAfip);
+    await A.evaluate(()=>openModalCompra('ob1')); await leer(A,fScanAfip);
+    ok(/nombre del archivo/.test(await A.textContent('#fact-leida-wrap')) && await A.inputValue('#f-factura')==='0001-00000011', 'un escaneo con el nombre de AFIP completa el número desde el nombre (0001-00000011)');
+    await A.evaluate(()=>closeModal());
+
     console.log('L10 — Guardado, otra pestaña y celular');
     await esperarGuardado(A);
     const s=await dump();

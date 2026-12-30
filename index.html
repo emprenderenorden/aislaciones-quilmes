@@ -1938,19 +1938,25 @@ const carpetaDePago = (p)=> (p.obraId && getObra(p.obraId)) ? getObra(p.obraId).
 function subirFacturaGasto(pagoId, file){ return subirFacturaPagos([pagoId], file); }
 // Link a la factura subida, o "Subir factura" (en las acciones) si no tiene.
 function facturaArchivoHtml(p, enCelda, conSeparador){
-  if(p.facturaUrl) return `${enCelda?'<br>':(conSeparador?' · ':'')}<a class="link-btn" href="${escAttr(p.facturaUrl)}" target="_blank" rel="noopener">📎 Factura</a>`;
+  if(p.facturaUrl) return `${enCelda?'<br>':(conSeparador?' · ':'')}<a class="link-btn" href="${escAttr(p.facturaUrl)}" target="_blank" rel="noopener">📎 Factura</a>${!p.numeroFactura && isBackendConfigured() ? ` · <span class="link-btn" onclick="openModalSubirFactura('${p.id}',true)" title="Elegí el mismo PDF: se lee y se completa el número de factura">Completar Nº</span>` : ''}`;
   // En la celda de A pagar no se marca la falta de factura (se sube desde
   // las acciones del gasto).
   if(!isBackendConfigured() || enCelda) return '';
   return `${conSeparador?' · ':''}<span class="link-btn" onclick="openModalSubirFactura('${p.id}')">Subir factura</span>`;
 }
-function openModalSubirFactura(pagoId){
+// soloCompletar: el gasto ya tiene la factura en Drive (subida antes de que la
+// app leyera los PDF): se elige el mismo PDF, se lee y se completa lo que le
+// falta al gasto, sin volver a subirlo.
+function openModalSubirFactura(pagoId, soloCompletar){
   const p = state.pagos.find(x=>x.id===pagoId); if(!p) return;
   factLeidaActual = null;
-  modalEl.innerHTML = `<h3>Subir factura</h3><div class="modal-sub">${escHtml(p.concepto)} · ${fmt(p.monto)}. Queda en Drive${p.obraId?` (carpeta de la obra ${escHtml(carpetaDePago(p))})`:''} y se abre desde el gasto. Si es un PDF, se lee y se completa lo que le falte al gasto.</div>
-    <div class="form-grid"><div class="field span2"><label>Archivo (PDF o foto)</label><input id="f-fact-file" type="file" accept="application/pdf,image/*" onchange="onFacturaSubirElegida(this,'${pagoId}')"></div></div>
+  const sub = soloCompletar
+    ? `${escHtml(p.concepto)} · ${fmt(p.monto)}. Este gasto ya tiene la factura adjunta pero sin número. Elegí el mismo PDF: se lee y se completa el número (y lo que le falte). No se vuelve a subir.`
+    : `${escHtml(p.concepto)} · ${fmt(p.monto)}. Queda en Drive${p.obraId?` (carpeta de la obra ${escHtml(carpetaDePago(p))})`:''} y se abre desde el gasto. Si es un PDF, se lee y se completa lo que le falte al gasto.`;
+  modalEl.innerHTML = `<h3>${soloCompletar?'Completar con la factura':'Subir factura'}</h3><div class="modal-sub">${sub}</div>
+    <div class="form-grid"><div class="field span2"><label>${soloCompletar?'La factura (PDF)':'Archivo (PDF o foto)'}</label><input id="f-fact-file" type="file" accept="${soloCompletar?'application/pdf':'application/pdf,image/*'}" onchange="onFacturaSubirElegida(this,'${pagoId}')"></div></div>
     <div id="fact-leida-wrap"></div>
-    <div class="modal-actions"><button class="btn btn-ghost" onclick="closeModal()">Cancelar</button><button class="btn btn-primary" onclick="submitSubirFactura('${pagoId}')">Subir</button></div>`;
+    <div class="modal-actions"><button class="btn btn-ghost" onclick="closeModal()">Cancelar</button><button class="btn btn-primary" onclick="submitSubirFactura('${pagoId}',${soloCompletar?'true':'false'})">${soloCompletar?'Completar':'Subir'}</button></div>`;
   overlay.classList.add('open');
 }
 // ===== Lectura de facturas en PDF =====
@@ -2086,7 +2092,25 @@ function cargarPdfJs(){
   return pdfJsPromesa;
 }
 // Lee el texto de un PDF (hasta 3 páginas) y lo interpreta como factura.
+// Las facturas que baja AFIP se llaman CUIT_tipo_puntoDeVenta_número.pdf
+// (ej. 20444553414_011_00001_00000011.pdf): si el texto no trae el número
+// (o el PDF es un escaneo), se toma de ahí.
+const FACT_TIPO_COD = {'001':'A','006':'B','011':'C','051':'M','003':'NC A','008':'NC B','013':'NC C'};
+function factDesdeNombre(nombre){
+  const m = String(nombre||'').match(/(\d{11})_(\d{3})_(\d{4,5})_(\d{8})/); if(!m) return null;
+  return {cuit:m[1], tipo:FACT_TIPO_COD[m[2]]||null, numero:String(+m[3]).padStart(4,'0')+'-'+m[4]};
+}
 async function leerFacturaPdf(file){
+  const nom = factDesdeNombre(file && file.name);
+  const r = await leerFacturaPdfTexto(file);
+  if(nom){
+    if(!r.numero) r.numero = nom.numero;
+    if(!r.cuit && !r.sinTexto) r.cuit = nom.cuit;
+    if(r.sinTexto){ r.desdeNombre = nom; }
+  }
+  return r;
+}
+async function leerFacturaPdfTexto(file){
   const lib = await cargarPdfJs();
   const doc = await lib.getDocument({data: new Uint8Array(await file.arrayBuffer())}).promise;
   let items = [];
@@ -2147,7 +2171,7 @@ const factOc = (r)=> r.oc ? state.ordenesCompra.find(o=>o.numero===r.oc) : null;
 // Cuadro "Leído de la factura".
 function factCuadroHtml(r, extra, opts){
   opts = opts||{};
-  if(r.sinTexto) return `<div class="fact-leida fact-aviso"><b>Este PDF no tiene texto</b> (es un escaneo o una foto): se adjunta igual, pero los datos se cargan a mano.</div>`;
+  if(r.sinTexto) return `<div class="fact-leida fact-aviso"><b>Este PDF no tiene texto</b> (es un escaneo o una foto): se adjunta igual, pero los datos se cargan a mano.${r.numero?` El número de factura (${escHtml(r.numero)}) se tomó del nombre del archivo.`:''}</div>${extra||''}`;
   const c = r.control;
   const fila = (k,v)=> v ? `<div><span>${k}</span><b>${v}</b></div>` : '';
   const p = r.percepciones;
@@ -2177,6 +2201,7 @@ async function onFacturaArchivoElegido(input){
   catch(e){ if(document.getElementById('f-fact-file')===input) cont.innerHTML = `<div class="fact-leida fact-aviso">No se pudo leer la factura (${escHtml(e.message)}). Se adjunta igual; cargá los datos a mano.</div>`; return; }
   if(document.getElementById('f-fact-file')!==input) return; // se cerró el formulario mientras leía
   factLeidaActual = r;
+  if(r.sinTexto && r.numero){ const fi = document.getElementById('f-factura'); if(fi && !fi.value) fi.value = r.numero; }
   cont.innerHTML = r.sinTexto ? factCuadroHtml(r) : factCuadroHtml(r, factAplicarAlFormulario(r));
 }
 function factAplicarAlFormulario(r){
@@ -2247,7 +2272,7 @@ async function onFacturaSubirElegida(input, pagoId){
   try{ r = await leerFacturaPdf(file); } catch(e){ if(document.getElementById('f-fact-file')===input) cont.innerHTML = `<div class="fact-leida fact-aviso">No se pudo leer la factura (${escHtml(e.message)}). Se sube igual.</div>`; return; }
   if(document.getElementById('f-fact-file')!==input) return;
   factLeidaActual = r;
-  if(r.sinTexto){ cont.innerHTML = factCuadroHtml(r); return; }
+  if(r.sinTexto){ cont.innerHTML = factCuadroHtml(r, r.numero && !p.numeroFactura ? `<div class="fact-nota">Al guardar se completa el número de factura.</div>` : ''); return; }
   const extra = [], completa = factCompletaExistente(p, r);
   if(completa.length) extra.push(`<div class="fact-nota">Al subirla se completa en el gasto: ${completa.join(', ')}.</div>`);
   if(r.total!==null && Math.abs(r.total - p.monto) > 0.05) extra.push(`<div class="fact-mal">✗ El total de la factura (${fmt(r.total)}) no coincide con el del gasto (${fmt(p.monto)}). Para corregirlo, usá Editar en el gasto.</div>`);
@@ -2269,10 +2294,15 @@ function factCompletaExistente(p, r, aplicar){
   }
   return hecho;
 }
-function submitSubirFactura(pagoId){
+function submitSubirFactura(pagoId, soloCompletar){
   const f = document.getElementById('f-fact-file').files[0]; if(!f){ alert('Elegí el archivo.'); return; }
   const p = state.pagos.find(x=>x.id===pagoId); if(!p) return;
-  if(factLeidaActual && !factLeidaActual.sinTexto && factCompletaExistente(p, factLeidaActual, true).length) marcarEditado('pagos', pagoId);
+  const completado = factLeidaActual ? factCompletaExistente(p, factLeidaActual, true) : [];
+  if(completado.length) marcarEditado('pagos', pagoId);
+  if(soloCompletar){
+    if(!completado.length){ alert('No se pudo leer el número de esa factura (o el gasto ya lo tiene). Cargalo a mano desde Editar.'); return; }
+    closeModal(); renderAll(); toast('Completado: '+completado.join(', ')); return;
+  }
   closeModal(); renderAll(); subirFacturaPagos([pagoId], f);
 }
 

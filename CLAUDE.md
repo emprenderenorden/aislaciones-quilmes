@@ -2342,3 +2342,17 @@ principio de `backend-AppsScript.gs`).
   que solo miraba número de factura / OC. Ahora la columna Factura / OC de la
   hoja muestra también el link "📎 Factura" (en el PDF, "Factura adjunta").
   Solo de pantalla. Probado en `echeq-apagar-tests.js` (E6b).
+- **Cambio (30/12): completar el número de factura en gastos que ya tienen
+  la factura adjunta.** El "Sueldo diciembre Leandro" tenía la factura
+  subida (17:49) antes de que existiera el lector de PDF (18:02), así que
+  quedó sin número. El lector sí lee esa factura (C 0001-00000011, formato
+  AFIP — probado con el PDF real, sin guardarlo en el repo).
+  - Los gastos con factura adjunta y sin número muestran "Completar Nº"
+    junto a "📎 Factura" (Historial, A pagar, gastos de la obra): se elige el
+    mismo PDF, se lee y se completa número, fecha y proveedor si faltan
+    (`openModalSubirFactura(id, true)` / `submitSubirFactura(id, true)`),
+    **sin volver a subir el archivo** ni tocar montos.
+  - Respaldo por nombre de archivo (`factDesdeNombre`): las facturas que baja
+    AFIP se llaman `CUIT_tipo_PV_número.pdf`; si el texto no trae el número
+    (o es un escaneo sin texto), se toma de ahí.
+  - Sin backend. Probado en `facturas-tests.js` (L9b) y con el PDF real.
