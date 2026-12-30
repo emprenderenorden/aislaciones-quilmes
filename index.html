@@ -440,6 +440,7 @@
   .pv-cal-ley i.hecho{background:#d6f0de;border:1px solid #9fd3b0;} .pv-cal-ley i.pend{background:#fde7bd;border:1px solid #e8c27a;}
   .pv-cal-pie{display:flex;gap:14px;margin-top:6px;font-size:12px;}
   .pv-row .field{min-width:180px;}
+  .pv-saldo.libre{border-style:dashed;}
   .pv-saldos{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:10px;}
   .pv-saldo{border:1px solid var(--line);border-radius:10px;padding:10px;}
   .pv-saldo label{display:block;font-size:12px;color:var(--muted);margin-bottom:4px;}
@@ -7123,7 +7124,9 @@ function pvCargarSaldos(fecha){ pvState.saldos = {...(pvSaldosGuardados()[fecha]
 // 12 fechas.
 function pvGuardarSaldos(){
   const fecha = pvState.fecha; if(!fecha) return;
-  const limpio = {}; Object.entries(pvState.saldos).forEach(([k,v])=>{ if(v!=='' && v!=null && !isNaN(+v)) limpio[k] = r2(+v); });
+  const limpio = {}; Object.entries(pvState.saldos).forEach(([k,v])=>{
+    if(k==='libreNombre'){ if(String(v||'').trim()) limpio[k] = String(v).trim(); return; }
+    if(v!=='' && v!=null && !isNaN(+v)) limpio[k] = r2(+v); });
   const todos = {...pvSaldosGuardados()};
   if(Object.keys(limpio).length) todos[fecha] = limpio; else delete todos[fecha];
   const ultimas = Object.keys(todos).sort().slice(-12); const res = {}; ultimas.forEach(f=>res[f]=todos[f]);
@@ -7157,6 +7160,7 @@ function pvMedioDeCuenta(k){
 }
 function pvCuentaLabel(k){
   const f = PV_CUENTAS_FIJAS.find(c=>c[0]===k); if(f) return f[1];
+  if(k==='libre') return String(pvState.saldos.libreNombre||'').trim(); // cuenta libre: el nombre lo pone quien carga
   if(k==='adefinir') return 'Medio a definir';
   if(k==='saldofavor') return 'Saldo a favor del proveedor';
   if(k==='banco') return 'Banco sin especificar';
@@ -7185,7 +7189,7 @@ const PV_TIPOS = [['fijo','Costos fijos'],['obra','Pagos de obra'],['variable','
 function pvCuentasDelDia(pagos){
   const ks = PV_CUENTAS_FIJAS.map(c=>c[0]);
   pagos.forEach(p=>{ if(!ks.includes(p.cuenta)) ks.push(p.cuenta); });
-  return ks;
+  return [...ks, 'libre']; // una cuenta libre, con nombre y saldo a elección
 }
 function pvSaldoIni(k){
   const v = pvState.saldos[k];
@@ -7387,7 +7391,9 @@ function renderPagosViernes(){
   const firma = cuentas.join('|');
   if(box.dataset.cuentas!==firma){
     box.dataset.cuentas = firma;
-    box.innerHTML = cuentas.map(k=>`<div class="pv-saldo"><label>${pvCuentaLabel(k)}</label><input class="mono-in" type="number" step="0.01" placeholder="Vacío = a mano" value="${pvState.saldos[k]??''}" oninput="pvState.saldos['${k}']=this.value;pvRefrescarHoja()" onchange="pvGuardarSaldos()"></div>`).join('');
+    box.innerHTML = cuentas.map(k=> k==='libre'
+      ? `<div class="pv-saldo libre"><label>Cuenta libre</label><input id="pv-libre-nombre" placeholder="Nombre de la cuenta" value="${escAttr(pvState.saldos.libreNombre||'')}" oninput="pvState.saldos.libreNombre=this.value;pvRefrescarHoja()" onchange="pvGuardarSaldos()" style="margin-bottom:6px;"><input class="mono-in" type="number" step="0.01" placeholder="Saldo" value="${pvState.saldos.libre??''}" oninput="pvState.saldos.libre=this.value;pvRefrescarHoja()" onchange="pvGuardarSaldos()"></div>`
+      : `<div class="pv-saldo"><label>${pvCuentaLabel(k)}</label><input class="mono-in" type="number" step="0.01" placeholder="Vacío = a mano" value="${pvState.saldos[k]??''}" oninput="pvState.saldos['${k}']=this.value;pvRefrescarHoja()" onchange="pvGuardarSaldos()"></div>`).join('');
   }
   pvRefrescarHoja();
 }

@@ -2356,3 +2356,11 @@ principio de `backend-AppsScript.gs`).
     AFIP se llaman `CUIT_tipo_PV_número.pdf`; si el texto no trae el número
     (o es un escaneo sin texto), se toma de ahí.
   - Sin backend. Probado en `facturas-tests.js` (L9b) y con el PDF real.
+- **Cambio (30/12): vuelve una cuenta libre en Pagos del viernes.** A pedido
+  del dueño, en "Saldos al iniciar el día" hay otra vez una tarjeta "Cuenta
+  libre" (una sola, antes eran dos) con nombre y saldo a elección. Se guarda
+  por fecha junto con los otros saldos (`pvState.saldos.libre` y
+  `libreNombre`, dentro de `datosEmpresa.saldosViernes` — sin redeploy), la
+  ve todo el equipo y sale en la hoja y el PDF con su nombre (sin nombre,
+  una línea para completar). No es una cuenta de la que salgan pagos.
+  Probado en `viernes-tests.js`; las demás suites siguen pasando.

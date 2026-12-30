@@ -53,7 +53,11 @@ const esperarGuardado=async p=>{ await p.waitForTimeout(1200); await p.waitForFu
     ok(/10\.000,00/.test(txt)&&/9\.000,00/.test(txt), 'banco: 10.000 al iniciar − 1.000 = 9.000 al final');
     const lineas=await A.$$eval('#pv-hoja .pv-linea',e=>e.length);
     ok(lineas>=4, 'saldos vacíos salen como línea para completar ('+lineas+')');
-    ok(await A.$$eval('#pv-saldos .pv-saldo.libre',e=>e.length)===0 && !/Cuenta libre/.test(txt), 'ya no hay cuentas libres');
+    ok(await A.$$eval('#pv-saldos .pv-saldo.libre',e=>e.length)===1, 'hay una sola cuenta libre');
+    await A.fill('#pv-libre-nombre','Mercado Pago'); await A.fill('#pv-saldos .pv-saldo.libre input.mono-in','2500');
+    await A.dispatchEvent('#pv-saldos .pv-saldo.libre input.mono-in','change');
+    txt=await A.textContent('#pv-hoja');
+    ok(/Mercado Pago/.test(txt) && /2\.500,00/.test(txt), 'la cuenta libre sale en la hoja con su nombre y saldo');
     // Una edición de otro dato no borra lo tipeado
     await A.evaluate(()=>renderAll());
     ok(await A.inputValue('#pv-saldos .pv-saldo:nth-child(1) input')==='10000', 'el saldo cargado se mantiene al refrescarse la pantalla');
@@ -86,6 +90,7 @@ const esperarGuardado=async p=>{ await p.waitForTimeout(1200); await p.waitForFu
     await B.evaluate((F)=>{ showView('pagos'); setPagosFilter('viernes'); pvSetFecha(F); },F);
     ok(/Del jueves/.test(await B.textContent('#pv-hoja')), 'al recargar la app, el pago editado sigue apareciendo ese viernes');
     ok(await B.inputValue('#pv-saldos .pv-saldo:nth-child(1) input')==='10000', 'otra pestaña (otra persona) ve el saldo guardado');
+    ok(await B.inputValue('#pv-libre-nombre')==='Mercado Pago' && await B.inputValue('#pv-saldos .pv-saldo.libre input.mono-in')==='2500', 'y también la cuenta libre con su nombre');
     // Celular
     await A.setViewportSize({width:390,height:800});
     await A.waitForTimeout(300);
