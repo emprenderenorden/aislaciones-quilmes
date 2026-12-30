@@ -103,6 +103,15 @@ const esperarGuardado=async p=>{ await p.waitForTimeout(1200); await p.waitForFu
     ok(await A.evaluate(()=>pvState.fecha)==='2026-11-12' && /Pagado un jueves/.test(await A.textContent('#pv-hoja')) && !(await A.isVisible('#pv-cal')), 'al tocar el día se abre la hoja de ese día');
     ok(/12 de noviembre de 2026/.test(await A.textContent('#pv-fecha-btn')), 'el botón muestra la fecha elegida');
 
+    console.log('E6b — Factura adjunta en la hoja del viernes');
+    await A.evaluate(h=>{ state.pagos.push({id:'fadj',tipo:'fijo',categoria:'sueldos',concepto:'Sueldo con factura',cantidad:1,unitario:700,ivaAplica:false,monto:700,formaPago:'Efectivo',fechaPago:h,facturaUrl:'https://drive.example/f1',pagosRealizados:[]}); state.pagos.push({id:'fnum',tipo:'fijo',categoria:'otros',concepto:'Con numero',cantidad:1,unitario:50,ivaAplica:false,monto:50,numeroFactura:'0001-00000123',formaPago:'Efectivo',fechaPago:h,facturaUrl:'https://drive.example/f2',pagosRealizados:[]}); pvSetFecha(h); renderAll(); }, hoy);
+    v=await A.evaluate(()=>{ const f=t=>[...document.querySelectorAll('#pv-hoja tr')].find(r=>r.textContent.includes(t)).children[2]; return {a:f('Sueldo con factura').innerHTML, b:f('Con numero').textContent}; });
+    ok(/href="https:\/\/drive.example\/f1"/.test(v.a) && /Factura/.test(v.a), 'un gasto sin número pero con la factura adjunta muestra "📎 Factura" (no "—")');
+    ok(/0001-00000123/.test(v.b) && /Factura/.test(v.b), 'con número: muestra el número y el link');
+    const pdfH=await A.evaluate(()=>pvHojaHtml(false));
+    ok(/Factura adjunta/.test(pdfH) && !/drive\.example/.test(pdfH), 'en el PDF dice "Factura adjunta"');
+    await A.evaluate(()=>{ state.pagos=state.pagos.filter(p=>p.id!=='fadj'&&p.id!=='fnum'); renderAll(); });
+
     console.log('E7 — A pagar: orden');
     await A.evaluate(()=>{ ['Primero','Segundo','Tercero'].forEach((c,i)=>{ openModalCompra(null,null,'variable'); document.getElementById('f-concepto').value=c; document.getElementById('f-unitario').value=[300,100,200][i]; submitCompra(); }); setPagosFilter('apagar'); });
     let filas=await A.$$eval('#pagos-apagar tbody tr .sub',e=>e.map(x=>x.textContent));

@@ -2336,3 +2336,9 @@ principio de `backend-AppsScript.gs`).
     recordado al recargar), columna Cargado oculta/visible, guardado, otra
     pestaña y 390px. `tesorero` y `viernes` ajustadas; las demás suites
     siguen pasando.
+- **Fix (30/12): Pagos del viernes muestra la factura adjunta.** Un gasto
+  con la factura subida pero sin número cargado (ej. "Sueldo diciembre
+  Leandro") mostraba "📎 Factura" en A pagar pero "—" en la hoja del viernes,
+  que solo miraba número de factura / OC. Ahora la columna Factura / OC de la
+  hoja muestra también el link "📎 Factura" (en el PDF, "Factura adjunta").
+  Solo de pantalla. Probado en `echeq-apagar-tests.js` (E6b).

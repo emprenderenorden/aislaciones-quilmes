@@ -7140,7 +7140,7 @@ function pagosDelViernes(fecha){
   const out = [];
   state.pagos.forEach(p=>{
     const prov = getProveedor(p.proveedorId);
-    const base = {pagoId:p.id, tipo:p.tipo, prov:prov?prov.nombre:'Sin proveedor', concepto:p.concepto, obra:p.obraId?(getObra(p.obraId)?.code||''):'', factura:p.numeroFactura||'', oc:p.numeroOC||''};
+    const base = {pagoId:p.id, tipo:p.tipo, prov:prov?prov.nombre:'Sin proveedor', concepto:p.concepto, obra:p.obraId?(getObra(p.obraId)?.code||''):'', factura:p.numeroFactura||'', oc:p.numeroOC||'', facturaUrl:p.facturaUrl||''};
     const delDia = (p.pagosRealizados||[]).filter(x=>x.fecha===fecha && !x.deSaldoAFavor);
     if(delDia.length){
       (p.pagosRealizados||[]).forEach((x,idx)=>{ if(x.fecha!==fecha || x.deSaldoAFavor) return;
@@ -7170,7 +7170,12 @@ function pvHojaHtml(enPantalla){
   const total = pagos.reduce((a,p)=>a+p.monto,0);
   const linea = '<span class="pv-linea"></span>';
   const nombre = (k)=> pvCuentaLabel(k) || '<span class="pv-linea larga"></span>';
-  const doc = (p)=> [p.factura, p.oc].filter(Boolean).join(' · ') || '—';
+  // Igual que A pagar: número de factura / OC y, si tiene, la factura adjunta
+  // (en pantalla, el link; en el PDF, "factura adjunta").
+  const doc = (p)=>{ const t = [p.factura, p.oc].filter(Boolean).join(' · ');
+    if(!p.facturaUrl) return t || '—';
+    const adj = enPantalla ? `<a class="link-btn" href="${escAttr(p.facturaUrl)}" target="_blank" rel="noopener">📎 Factura</a>` : 'Factura adjunta';
+    return t ? t + '<br>' + adj : adj; };
   const sale = (p)=> enPantalla && p.pagoId ? pvSaleDeHtml(p) : pvCuentaCorta(p.cuenta);
   const fila = (p, conProv)=> `<tr${conProv?' class="pv-prov"':' class="pv-item"'}><td>${conProv?`<b>${p.prov}</b><div class="pv-conc">${p.concepto}</div>`:p.concepto}</td><td>${p.obra||'—'}</td><td>${doc(p)}</td><td>${p.estado}</td><td>${sale(p)}</td><td class="num">${fmt(p.monto)}</td></tr>`;
   const tabla = (lista)=>{
